@@ -7,10 +7,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as wait } from 'node:timers/promises';
-import electron from 'electron';
 import { createQaDirectory } from './qa-directory.mjs';
 
 const sourceQa = process.argv[2] === '--electron';
+const electron = sourceQa ? (await import('electron')).default : undefined;
 const portableQa = sourceQa && process.argv.includes('--recovery');
 const profile = createQaDirectory('la-installer');
 const recoveryFiles = portableQa ? createQaDirectory('la-recovery') : undefined;

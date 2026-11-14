@@ -14,5 +14,6 @@ CI ndërton edicionin LA SICILIA, kontrollon burimin dhe ekzekuton regresionet e
     npm run package:win -- --qa
 
 Komanda e paketimit krijon një artefakt QA të izoluar. Instalimi dhe ruajtja pas riinstalimit kërkojnë një provë të veçantë në Windows. Smart App Control e refuzoi artefaktin e mëparshëm pa nënshkrim.
+Për ciklin e instalimit në një runner të pastër, nis workflow-n nga Actions me opsionin `installer`.
 
 Burimi universal dhe dokumentacioni historik FOX ruhen në projekt. Recetat e vjetra të automatizimit ndodhen te docs/legacy-workflows për referencë.

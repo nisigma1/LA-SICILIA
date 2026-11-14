@@ -3,6 +3,11 @@ on:
   push:
     branches: [codex/la-sicilia]
   workflow_dispatch:
+    inputs:
+      installer:
+        description: Test the unsigned QA installer on an isolated Windows runner
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -10,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify:
-    if: github.ref == 'refs/heads/codex/la-sicilia'
+    if: github.ref == 'refs/heads/codex/la-sicilia' && !inputs.installer
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -28,5 +33,37 @@ jobs:
         with:
           name: la-sicilia-electron-evidence
           path: outputs/la-offline/fox-qa-la-installer-*/*
+          if-no-files-found: ignore
+          retention-days: 14
+  installer-qa:
+    if: github.ref == 'refs/heads/codex/la-sicilia' && github.event_name == 'workflow_dispatch' && inputs.installer
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run package:win -- --qa
+      - name: Install, restart, uninstall and reinstall with synthetic data
+        shell: pwsh
+        run: |
+          $manifest = @(Get-ChildItem release -Recurse -Filter la-installer-qa.json)
+          if ($manifest.Count -ne 1) { throw 'Expected exactly one QA manifest' }
+          node scripts/verify-la-installed-qa.mjs $manifest[0].DirectoryName
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: la-sicilia-installer-evidence
+          path: |
+            release/la-installer-qa-*/la-installer-qa.json
+            release/la-installer-qa-*/installed-qa-evidence.json
+            release/la-installer-qa-*/signature-verification.json
+            release/la-installer-qa-*/build-source-inventory.json
           if-no-files-found: ignore
           retention-days: 14
