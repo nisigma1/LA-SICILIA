@@ -1,0 +1,240 @@
+{
+  "requestId": "7454fcc1-a205-459d-8ccd-ca8eef50afbf",
+  "items": [
+    {
+      "name": "Antipasta Italiane",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60804",
+      "sellingPriceCents": 300
+    },
+    {
+      "name": "Sallata Burrata",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60804",
+      "sellingPriceCents": 320
+    },
+    {
+      "name": "Antipasta Sicilia",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60804",
+      "sellingPriceCents": 450
+    },
+    {
+      "name": "Sandwich me proshutë",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60803",
+      "sellingPriceCents": 350
+    },
+    {
+      "name": "Sandwich me suxhuk",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60803",
+      "sellingPriceCents": 350
+    },
+    {
+      "name": "Sandwich Sicilia",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60803",
+      "sellingPriceCents": 400
+    },
+    {
+      "name": "Margherita",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60801",
+      "sellingPriceCents": 590
+    },
+    {
+      "name": "Bresaola",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60801",
+      "sellingPriceCents": 750
+    },
+    {
+      "name": "Napoli",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60801",
+      "sellingPriceCents": 690
+    },
+    {
+      "name": "Roma",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60801",
+      "sellingPriceCents": 750
+    },
+    {
+      "name": "Calabrese",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60801",
+      "sellingPriceCents": 740
+    },
+    {
+      "name": "Primavera",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60801",
+      "sellingPriceCents": 840
+    },
+    {
+      "name": "Quattro Formaggi",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60801",
+      "sellingPriceCents": 790
+    },
+    {
+      "name": "Tartufo",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60801",
+      "sellingPriceCents": 790
+    },
+    {
+      "name": "Bella",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60801",
+      "sellingPriceCents": 790
+    },
+    {
+      "name": "Burrata",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60801",
+      "sellingPriceCents": 850
+    },
+    {
+      "name": "Sicilia",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60801",
+      "sellingPriceCents": 940
+    },
+    {
+      "name": "Penne Arrabbiata",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60802",
+      "sellingPriceCents": 490
+    },
+    {
+      "name": "Linguini Arrabbiata",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60802",
+      "sellingPriceCents": 490
+    },
+    {
+      "name": "Penne Napoli",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60802",
+      "sellingPriceCents": 450
+    },
+    {
+      "name": "Linguini Napoli",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60802",
+      "sellingPriceCents": 450
+    },
+    {
+      "name": "Penne Burrata",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60802",
+      "sellingPriceCents": 650
+    },
+    {
+      "name": "Linguini Burrata",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60802",
+      "sellingPriceCents": 650
+    },
+    {
+      "name": "Penne Bolognese",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60802",
+      "sellingPriceCents": 590
+    },
+    {
+      "name": "Linguini Bolognese",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60802",
+      "sellingPriceCents": 590
+    },
+    {
+      "name": "Penne Quattro Formaggi",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60802",
+      "sellingPriceCents": 620
+    },
+    {
+      "name": "Linguini Quattro Formaggi",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60802",
+      "sellingPriceCents": 620
+    },
+    {
+      "name": "Penne Tartufo",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60802",
+      "sellingPriceCents": 650
+    },
+    {
+      "name": "Linguini Tartufo",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60802",
+      "sellingPriceCents": 650
+    },
+    {
+      "name": "Gnocchi al Spinaci",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60802",
+      "sellingPriceCents": 540
+    },
+    {
+      "name": "Lasagna",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60802",
+      "sellingPriceCents": 650
+    },
+    {
+      "name": "Verë e kuqe Alexandria 0.187 L",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 300
+    },
+    {
+      "name": "Verë e kuqe Alexandria 0.75 L",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 1390
+    },
+    {
+      "name": "Verë e bardhë Alexandria 0.187 L",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 300
+    },
+    {
+      "name": "Verë e bardhë Alexandria 0.75 L",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 1390
+    },
+    {
+      "name": "Verë e kuqe Stone Castle 0.187 L",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 280
+    },
+    {
+      "name": "Verë e kuqe Stone Castle 0.75 L",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 1300
+    },
+    {
+      "name": "Verë e bardhë Stone Castle 0.187 L",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 280
+    },
+    {
+      "name": "Verë e bardhë Stone Castle 0.75 L",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 1300
+    },
+    {
+      "name": "Tuborg",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 250
+    },
+    {
+      "name": "Lasko",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 180
+    },
+    {
+      "name": "Raki kumbulle",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 200
+    },
+    {
+      "name": "Raki rrushi",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 200
+    },
+    {
+      "name": "Raki ftoni",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 200
+    },
+    {
+      "name": "Raki dardhe",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 200
+    },
+    {
+      "name": "Shampanjë",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 1200
+    },
+    {
+      "name": "Jack Daniel’s",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 400
+    }
+  ]
+}
