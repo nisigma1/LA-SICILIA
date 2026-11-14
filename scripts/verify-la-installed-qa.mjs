@@ -12,8 +12,9 @@ import { createQaDirectory } from './qa-directory.mjs';
 const sourceQa = process.argv[2] === '--electron';
 const electron = sourceQa ? (await import('electron')).default : undefined;
 const portableQa = sourceQa && process.argv.includes('--recovery');
-const profile = createQaDirectory('la-installer');
-const recoveryFiles = portableQa ? createQaDirectory('la-recovery') : undefined;
+const newProfile = () => createQaDirectory('la-installer', { native: true });
+const profile = newProfile();
+const recoveryFiles = portableQa ? createQaDirectory('la-recovery', { native: true }) : undefined;
 if (recoveryFiles) for (const name of ['archive', 'key']) fs.mkdirSync(path.join(recoveryFiles, name));
 const root = sourceQa ? path.resolve('outputs/la-offline', path.basename(profile)) : fs.realpathSync.native(path.resolve(process.argv[2] ?? 'release'));
 let manifest;
@@ -60,7 +61,9 @@ function installVersion() {
   assert.equal(fs.realpathSync.native(install), install);
   const registered = reg();
   assert.equal(registered.status, 0);
-  assert.equal(path.relative(install, registered.stdout.match(/REG_SZ\s+([^\r\n]+)/)?.[1]?.trim() ?? ''), '');
+  const registeredPath = registered.stdout.match(/REG_SZ\s+([^\r\n]+)/)?.[1]?.trim();
+  assert.ok(registeredPath, 'Missing registered install path');
+  assert.equal(path.relative(install, fs.realpathSync.native(registeredPath)), '');
   assert.equal(hash(exe), hash(unpacked));
   installed = true;
 }
@@ -299,7 +302,7 @@ try {
       assert.equal(result.ok, true, result.message);
       return page;
     });
-    const target = createQaDirectory('la-installer');
+    const target = newProfile();
     await installedRenderer(attach => verifySale(attach, false), target, ["--restore-la-sicilia"]);
     const restored = path.join(target, 'offline-v1', 'profile-v1', 'fox.sqlite');
     assert.deepEqual(financialSnapshot(restored), evidence.financial);
