@@ -50,12 +50,50 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run package:win -- --qa
       - name: Install, restart, uninstall and reinstall with synthetic data
+        id: installer-test
         shell: pwsh
         run: |
           $manifest = @(Get-ChildItem release -Recurse -Filter la-installer-qa.json)
           if ($manifest.Count -ne 1) { throw 'Expected exactly one QA manifest' }
+          $package = Get-Content -LiteralPath $manifest[0].FullName -Raw | ConvertFrom-Json
+          $exe = @(Get-ChildItem release -Recurse -File -Filter 'LA-SICILIA-MALERA-POS-QA-Setup-*.exe')
+          if ($exe.Count -ne 1 -or $exe[0].DirectoryName -ne $manifest[0].DirectoryName -or
+              $exe[0].Name -cne $package.artifact) { throw 'Expected exactly one installer matching the QA manifest' }
+
+          $head = (git rev-parse HEAD).Trim()
+          $hash = (Get-FileHash -LiteralPath $exe[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($head -ne $env:GITHUB_SHA -or $package.provenance.head -ne $head -or
+              $package.sha256 -ne $hash -or $package.signing -ne 'UNSIGNED' -or
+              $package.authenticode -ne 'NotSigned') { throw 'Installer provenance, checksum or signing state mismatch' }
+
           node scripts/verify-la-installed-qa.mjs $manifest[0].DirectoryName
-          exit $LASTEXITCODE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $evidencePath = Join-Path $manifest[0].DirectoryName 'installed-qa-evidence.json'
+          $evidence = Get-Content -LiteralPath $evidencePath -Raw | ConvertFrom-Json
+          if ($evidence.passed -ne $true -or $evidence.installer.artifact -cne $exe[0].Name -or
+              $evidence.installer.sha256 -ne $hash -or $evidence.installer.provenance.head -ne $head -or
+              (Get-FileHash -LiteralPath $exe[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) {
+            throw 'Successful QA evidence or post-test installer checksum mismatch'
+          }
+
+          $checksum = "$($exe[0].FullName).sha256"
+          "$hash  $($exe[0].Name)" | Set-Content -LiteralPath $checksum -Encoding ascii
+          "exe=$($exe[0].FullName)" >> $env:GITHUB_OUTPUT
+          "checksum=$checksum" >> $env:GITHUB_OUTPUT
+          "manifest=$($manifest[0].FullName)" >> $env:GITHUB_OUTPUT
+          "evidence=$evidencePath" >> $env:GITHUB_OUTPUT
+      - name: Preserve the verified unsigned QA installer
+        if: success() && steps.installer-test.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: la-sicilia-verified-unsigned-qa-installer
+          path: |
+            ${{ steps.installer-test.outputs.exe }}
+            ${{ steps.installer-test.outputs.checksum }}
+            ${{ steps.installer-test.outputs.manifest }}
+            ${{ steps.installer-test.outputs.evidence }}
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         if: always()
         with:
