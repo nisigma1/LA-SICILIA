@@ -1,0 +1,48 @@
+import {afterEach,expect,it} from 'vitest';
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {randomUUID} from 'node:crypto';
+import {build} from 'esbuild';import {spawn} from 'node:child_process';
+import {initializeSyntheticLocation,openOperationalContext,type LocalOperationalContext} from '../electron/main/localOperationalContext';
+import {createFloorConfiguration} from '../electron/database/floorConfiguration';
+import {services,accepted,snapshot,assertDatabaseIntegrity,assertCashInvariants,assertInventoryInvariants} from './support/reliability';
+const roots:string[]=[],contexts:LocalOperationalContext[]=[];
+function root(){const r=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'fox-u3b-race-')));roots.push(r);return r;}
+function open(r:string){const c=openOperationalContext(r,'0.7.2-rc.4');contexts.push(c);return c;}
+function setup(){const r=root();initializeSyntheticLocation(r,{businessId:randomUUID(),locationId:randomUUID(),databaseId:randomUUID(),deviceId:randomUUID(),databaseEpoch:1},undefined,'dynamic-v8');const c=open(r),f=createFloorConfiguration(c),a=randomUUID(),p=randomUUID();f.apply('area.create',{requestId:randomUUID(),id:a,name:'Race area'});f.apply('position.create',{requestId:randomUUID(),id:p,areaId:a,displayLabel:'Race table',capacity:4});c.database.exec("INSERT INTO settings VALUES ('business_name','Synthetic race'); INSERT INTO categories VALUES ('KAFE','Synthetic',0); INSERT INTO products(id,name,category_id,selling_price_cents,purchase_cost_cents,track_inventory,active,created_at,updated_at) VALUES ('p','Synthetic','KAFE',100,50,1,1,'now','now'); INSERT INTO inventory_balances VALUES ('p',0,'now');");accepted(services(c.database).configuration.addSupply({requestId:randomUUID(),productId:'p',quantity:10}));return {r,c,p,f};}
+afterEach(()=>{for(const c of contexts.splice(0))c.close();for(const r of roots.splice(0)){if(path.dirname(r)!==fs.realpathSync.native(os.tmpdir())||!path.basename(r).startsWith('fox-u3b-race-'))throw Error('Unsafe cleanup');fs.rmSync(r,{recursive:true,force:true});}});
+const childSource=`import {openOperationalContext} from './electron/main/localOperationalContext';import {createFloorConfiguration} from './electron/database/floorConfiguration';import {services} from './tests/support/reliability';const c=openOperationalContext(process.argv[2]!,'0.7.2-rc.4'),q=JSON.parse(process.argv[3]!),s=services(c.database),f=createFloorConfiguration(c);console.log('READY');process.stdin.once('data',()=>{try{let result;if(q.op==='order')result=s.orders.addProduct(q.input);else if(q.op==='reserve')result=s.reservations.reserve(q.input);else if(q.op==='checkout')result=s.checkout.completeOrder(q.input);else result=f.apply(q.op,q.input);if(result&&'ok' in result&&!result.ok)throw Error(result.message);console.log(JSON.stringify({ok:true,result}));}catch(e){console.log(JSON.stringify({ok:false,error:e.message}));}finally{c.close();process.stdin.destroy();}});`;
+async function race(r:string,requests:unknown[]){
+ const outfile=path.join(root(),'race.cjs');await build({stdin:{contents:childSource,resolveDir:process.cwd(),loader:'ts'},outfile,bundle:true,platform:'node',format:'cjs',external:['better-sqlite3']});
+ const jobs=requests.map(q=>{
+  const child=spawn(process.execPath,[outfile,r,JSON.stringify(q)],{env:{...process.env,NODE_ENV:'test',ELECTRON_RUN_AS_NODE:'1',NODE_PATH:path.join(process.cwd(),'node_modules')},windowsHide:true,stdio:['pipe','pipe','pipe']});
+  let readyResolve!:()=>void,readyReject!:(e:Error)=>void,resultResolve!:(v:{ok:boolean;result?:Record<string,unknown>;error?:string})=>void,resultReject!:(e:Error)=>void;
+  const ready=new Promise<void>((res,rej)=>{readyResolve=res;readyReject=rej;}),result=new Promise<{ok:boolean;result?:Record<string,unknown>;error?:string}>((res,rej)=>{resultResolve=res;resultReject=rej;});
+  let text='',err='',done=false;const timer=setTimeout(()=>{const e=Error('Race barrier timeout '+err);readyReject(e);resultReject(e);},20000);
+  child.stderr.on('data',v=>{err+=v;});child.stdout.on('data',v=>{text+=v;let index;while((index=text.indexOf('\n'))>=0){const line=text.slice(0,index).trim();text=text.slice(index+1);if(line==='READY')readyResolve();else if(line.startsWith('{')){done=true;clearTimeout(timer);resultResolve(JSON.parse(line));}}});child.once('exit',code=>{clearTimeout(timer);if(!done){const e=Error('Race child exit '+code+' '+err);readyReject(e);resultReject(e);}});
+  // Attach rejection handling immediately while both processes reach READY.
+  result.catch(()=>{});return {child,ready,result};
+ });
+ try{await Promise.all(jobs.map(j=>j.ready));for(const j of jobs)j.child.stdin.end('GO\n');return await Promise.all(jobs.map(j=>j.result));}
+ finally{for(const {child} of jobs){if(child.exitCode===null&&child.signalCode===null){child.kill('SIGKILL');await new Promise(resolve=>child.once('exit',resolve));}}}
+}
+it.each([true,false])('genuine concurrent restoration, same request=%s, transitions once and increments revision once',async same=>{
+ const {r,c,p,f}=setup();f.apply('position.update',{requestId:randomUUID(),id:p,expectedRevision:1,lifecycle:'ARCHIVED'});const before=c.database.prepare('SELECT * FROM cafe_tables').get() as Record<string,unknown>;c.close();
+ const requestId=randomUUID(),q={op:'position.restore',input:{requestId,id:p,expectedRevision:2}},results=await race(r,[q,same?q:{...q,input:{...q.input,requestId:randomUUID()}}]);
+ expect(results.filter(v=>v.ok)).toHaveLength(same?2:1);const reopened=open(r);expect(reopened.database.prepare('SELECT * FROM cafe_tables').get()).toEqual({...before,lifecycle:'ACTIVE',enabled:1,status:'FREE',revision:3});assertDatabaseIntegrity(reopened.database);
+},30000);
+it.each(['order','reserve'])('genuine archive versus %s race leaves either one valid operation or its safe rejection',async op=>{
+ const {r,c,p}=setup();c.close();const input=op==='order'?{tableId:p,productId:'p'}:{requestId:randomUUID(),tableId:p,customerName:'Synthetic',phone:'',startsAt:new Date(Date.now()+3600000).toISOString(),guests:2,note:''};
+ const results=await race(r,[{op:'position.update',input:{requestId:randomUUID(),id:p,expectedRevision:1,lifecycle:'ARCHIVED'}},{op,input}]);expect(results.filter(v=>v.ok)).toHaveLength(1);
+ const db=open(r).database,table=db.prepare('SELECT lifecycle FROM cafe_tables').get() as {lifecycle:string};const n=(db.prepare(`SELECT count(*) n FROM ${op==='order'?'orders':'table_reservations'}`).get() as {n:number}).n;expect(n).toBe(table.lifecycle==='ARCHIVED'?0:1);assertDatabaseIntegrity(db);
+},30000);
+it('genuine concurrent checkout settles a dynamic order exactly once',async()=>{
+ const {r,c,p}=setup(),order=accepted(services(c.database).orders.addProduct({tableId:p,productId:'p'})).order!;c.close();const q={op:'checkout',input:{orderId:order.id}},results=await race(r,[q,q]);expect(results.filter(v=>v.ok)).toHaveLength(1);
+ const db=open(r).database;for(const table of ['order_payments','receipt_documents'])expect(db.prepare(`SELECT count(*) n FROM ${table}`).get()).toEqual({n:1});expect(db.prepare("SELECT quantity FROM inventory_balances WHERE product_id='p'").get()).toEqual({quantity:9});assertCashInvariants(db);assertInventoryInvariants(db);
+},30000);
+it.each(['before','after'])('actual dynamic checkout process death %s COMMIT keeps exactly the intended state',async phase=>{
+ const {r,c,p}=setup(),order=accepted(services(c.database).orders.addProduct({tableId:p,productId:'p'})).order!,before=snapshot(c.database);c.close();const outfile=path.join(root(),'crash.cjs');
+ await build({stdin:{contents:`import {openOperationalContext} from './electron/main/localOperationalContext';import {services} from './tests/support/reliability';const c=openOperationalContext(process.argv[2]!,'0.7.2-rc.4'),s=services(c.database),phase=process.argv[3];const proto=Object.getPrototypeOf(c.database.prepare('SELECT 1')),run=proto.run;const stop=()=>{console.log('READY');Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0);};proto.run=function(...args:unknown[]){if(this.source==='COMMIT'&&phase==='before')stop();const result=run.apply(this,args);if(this.source==='COMMIT'&&phase==='after')stop();return result;};const result=s.checkout.completeOrder({orderId:process.argv[4]});console.error(JSON.stringify(result));process.exit(2);`,resolveDir:process.cwd(),loader:'ts'},outfile,bundle:true,platform:'node',format:'cjs',external:['better-sqlite3']});
+ const child=spawn(process.execPath,[outfile,r,phase,order.id],{env:{...process.env,NODE_ENV:'test',ELECTRON_RUN_AS_NODE:'1',NODE_PATH:path.join(process.cwd(),'node_modules')},windowsHide:true,stdio:['ignore','pipe','pipe']});
+ try{await new Promise<void>((res,rej)=>{let out='',err='';const timer=setTimeout(()=>rej(Error('No checkout commit barrier '+err)),20000);child.stdout.on('data',b=>{out+=b;if(out.includes('READY')){clearTimeout(timer);res();}});child.stderr.on('data',b=>{err+=b;});child.once('exit',code=>{clearTimeout(timer);rej(Error('Checkout child exited '+code+' '+err));});});}finally{child.kill('SIGKILL');if(child.exitCode===null&&child.signalCode===null)await new Promise(resolve=>child.once('exit',resolve));}
+ const reopened=open(r),db=reopened.database;if(phase==='before')expect(snapshot(db)).toEqual(before);else{expect(db.prepare('SELECT count(*) n FROM order_payments').get()).toEqual({n:1});expect(db.prepare('SELECT count(*) n FROM receipt_documents').get()).toEqual({n:1});expect(services(db).checkout.completeOrder({orderId:order.id})).toMatchObject({ok:false,code:'ALREADY_COMPLETED'});}
+ assertDatabaseIntegrity(db);assertCashInvariants(db);assertInventoryInvariants(db);
+},30000);

@@ -1,0 +1,6 @@
+# New QA migration checksum custody; do not rewrite historical001 artifacts.
+control-plane/migrations/002-device-enrollment-qa.sql text eol=lf
+control-plane/migrations/003-provisioning-qa.sql text eol=lf
+
+# Preserve exact U5-D audit/SQL artifact bytes across Windows checkouts.
+outputs/universal-u5d/** -text

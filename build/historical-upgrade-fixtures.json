@@ -1,0 +1,31 @@
+{
+  "contractVersion": 1,
+  "repository": "nisigma1/fox-pos",
+  "storage": {
+    "type": "private-github-release",
+    "releaseTag": "malera-historical-upgrade-fixtures-v1",
+    "status": "pending-owner-authorization"
+  },
+  "fixtures": [
+    {
+      "id": "fox-0.4.2",
+      "filename": "FOX-Setup-0.4.2-x64.exe",
+      "version": "0.4.2",
+      "sha256": "8c200e871f399ac4e22d61061d9a55fa2f314b49ecdfbbdc1a294c890f9abb9e",
+      "sourceCommit": "e7361dfaa4375ea7fd2a51a4adfeef0a8b3d4c17",
+      "sourceRunId": "37788753990",
+      "sourceArtifact": "FOX-Windows-x64",
+      "provenance": "hash-manifest-and-current-remote-artifact"
+    },
+    {
+      "id": "fox-0.5.0-qa.1",
+      "filename": "FOX-Setup-0.5.0-qa.1-x64.exe",
+      "version": "0.5.0-qa.1",
+      "sha256": "eca6da08eaed580fdd0657e97c2deeed551ecfb6480341a287596da7fec7991e",
+      "sourceCommit": "4e39afddff9c03847f4cfb2556e5b28a5e1efec9",
+      "sourceRunId": "37921221790",
+      "sourceArtifact": "FOX-QA-Windows-x64",
+      "provenance": "hash-manifest-and-preserved-local-original"
+    }
+  ]
+}

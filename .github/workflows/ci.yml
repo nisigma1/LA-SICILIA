@@ -1,0 +1,32 @@
+name: LA SICILIA Windows CI
+on:
+  push:
+    branches: [codex/la-sicilia]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: la-sicilia-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/codex/la-sicilia'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run ci:la
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: la-sicilia-electron-evidence
+          path: outputs/la-offline/fox-qa-la-installer-*/*
+          if-no-files-found: ignore
+          retention-days: 14

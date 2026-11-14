@@ -1,0 +1,12 @@
+import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import {randomInt} from 'node:crypto';
+import {spawnSync} from 'node:child_process';import {build} from 'esbuild';import electron from 'electron';
+import {runVerificationProcess} from './verification-process.mjs';
+const out=path.resolve('outputs/universal-u4b4/evidence/native');fs.mkdirSync(out,{recursive:true});
+const env={...process.env};for(const key of Object.keys(env))if(key.startsWith('FOX_VERIFY_')||key.startsWith('FOX_QA_'))delete env[key];delete env.ELECTRON_RUN_AS_NODE;delete env.FOX_DEV_URL;
+const pin=()=>{while(true){const p=String(randomInt(10000000,99999999));if(!/^(\d)\1+$/.test(p))return p;}};
+Object.assign(env,{NODE_ENV:'test',FOX_VERIFY_STAFF_MANAGEMENT:'1',FOX_QA_OWNER_SECRET:pin(),FOX_QA_WAITER_SECRET:pin(),FOX_QA_ROTATED_SECRET:pin()});
+const redact=text=>[env.FOX_QA_OWNER_SECRET,env.FOX_QA_WAITER_SECRET,env.FOX_QA_ROTATED_SECRET].reduce((s,p)=>s.replaceAll(p,'[REDACTED]'),text);
+const fixture=path.resolve('work/staff-management-fixture.mjs');await build({entryPoints:['tests/support/governanceNativeFixture.ts'],outfile:fixture,bundle:true,platform:'node',format:'esm',packages:'external'});
+const roots=[];for(const name of ['foreign','primary']){const root=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'fox-qa-staff-management-'+name+'-')));roots.push(root);const r=spawnSync(electron,[fixture,root],{env:{...env,ELECTRON_RUN_AS_NODE:'1'},encoding:'utf8',windowsHide:true});fs.writeFileSync(path.join(out,'fixture-'+name+'.log'),redact(String(r.stdout)+String(r.stderr)));if(r.status!==0)throw Error('Staff management fixture failed');}
+env.FOX_QA_FOREIGN_BACKUP=path.join(roots[0],'initial-schema10.sqlite');env.FOX_VERIFY_DIR=roots[1];
+const results=[];for(const phase of ['first','restart']){const r=await runVerificationProcess(electron,['--force-device-scale-factor=1','.'],{env});results.push({phase,...JSON.parse(redact(JSON.stringify(r)))});fs.writeFileSync(path.join(out,'processes.json'),JSON.stringify({roots,results},null,2));for(const name of ['staff-management-first.json','staff-management-restart.json','staff-management-1366.png','staff-management-1024.png','staff-management-1920.png','staff-management-history.png'])if(fs.existsSync(path.join(roots[1],name)))fs.copyFileSync(path.join(roots[1],name),path.join(out,name));console.log(JSON.stringify({phase,status:r.status,timedOut:r.timedOut}));if(r.status!==0||r.timedOut){process.exitCode=1;break;}}

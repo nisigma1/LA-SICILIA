@@ -1,0 +1,8 @@
+import {generateKeyPairSync,randomUUID} from 'node:crypto';
+import {canonicalJson,deviceThumbprint} from '../../control-plane/src/license-format';
+import {qaRecoveryPolicy,recoveryHash,type RecoveryGrant} from '../../control-plane/src/recovery-format';
+import type {RecoveryHistory} from '../../electron/security/recoveryContainer';
+export function syntheticRecoveryGrant(target?:JsonWebKey,history:readonly RecoveryHistory[]=[]):RecoveryGrant {
+ const key=()=>generateKeyPairSync('ec',{namedCurve:'prime256v1'}).publicKey.export({format:'jwk'}),source=key(),publicKey=target??key(),policy=qaRecoveryPolicy(),now=Math.floor(Date.now()/1000);
+ return {version:1,environment:'ISOLATED_QA',issuer:'urn:fox:recovery:qa',audience:'fox-pos-recovery',purpose:'RECOVER_LOCATION',id:randomUUID(),operationId:randomUUID(),cloudActorId:randomUUID(),tenantId:randomUUID(),locationId:randomUUID(),membershipRevision:1,sourceEnrollmentId:randomUUID(),sourceDeviceId:randomUUID(),sourceGeneration:1,sourceKeyThumbprint:deviceThumbprint(source),sourcePublicKey:source,sourceProfileId:randomUUID(),sourceRegistryId:randomUUID(),sourceSecurityEpoch:1,deviceId:randomUUID(),enrollmentId:randomUUID(),generation:2,keyThumbprint:deviceThumbprint(publicKey),publicKey,profileId:randomUUID(),registryId:randomUUID(),localOwnerId:randomUUID(),securityEpoch:2,backupDigest:'a'.repeat(64),backupHeaderDigest:'b'.repeat(64),snapshotDigest:'c'.repeat(64),historyDigest:recoveryHash(canonicalJson(history)),policyId:policy.id,policyDigest:policy.digest,nonce:Buffer.alloc(32,7).toString('base64url'),reviewers:[randomUUID(),randomUUID()].sort().map(id=>({id,revision:1})),oldAuthorityUntil:now-1,issuedAt:now,expiresAt:now+300};
+}

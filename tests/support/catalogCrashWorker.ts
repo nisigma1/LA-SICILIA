@@ -1,0 +1,10 @@
+import fs from 'node:fs';import path from 'node:path';
+import {openOperationalContext} from '../../electron/main/localOperationalContext';
+import {openQaStaff} from '../../electron/security/staffSession';
+import {upgradeQaCatalog} from '../../electron/database/catalogUpgrade';
+import {ownerPin} from './governance';
+const [root,id,point]=process.argv.slice(2) as [string,string,string];
+const context=openOperationalContext(root,'0.7.2-rc.4'),staff=openQaStaff(context,{wall:()=>Date.now()+120000});
+if(!(await staff.login({staffId:id,pin:ownerPin})).ok)throw Error('QA crash owner login');
+await upgradeQaCatalog(context,staff,p=>{if(p===point){fs.writeFileSync(path.join(root,'cat02-crash-point.txt'),p);process.kill(process.pid,'SIGKILL');}});
+process.exit(1);

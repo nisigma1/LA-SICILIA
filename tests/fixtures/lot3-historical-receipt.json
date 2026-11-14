@@ -1,0 +1,41 @@
+{
+  "baseline": "89fa2e943f7c04a9babd8440d8007ae9b0f06c6a",
+  "order": {
+    "id": "e140d4df-e008-49b1-b827-09f0ed3ba6fa",
+    "table_id": "M5",
+    "status": "CLOSED",
+    "created_at": "2026-10-14T21:40:12.622Z",
+    "updated_at": "2026-10-14T21:40:12.632Z",
+    "closed_at": "2026-10-14T21:40:12.632Z",
+    "sale_number": 1
+  },
+  "items": [
+    {
+      "id": "568664fc-595f-443a-b74e-297af7f4b2e3",
+      "order_id": "e140d4df-e008-49b1-b827-09f0ed3ba6fa",
+      "product_id": "KAFE-1",
+      "product_name_snapshot": "Ekspreso",
+      "quantity": 1,
+      "unit_price_cents": 100,
+      "unit_cost_cents": 50,
+      "created_at": "2026-10-14T21:40:12.622Z"
+    }
+  ],
+  "payment": {
+    "order_id": "e140d4df-e008-49b1-b827-09f0ed3ba6fa",
+    "payment_method": "CASH",
+    "completed_at": "2026-10-14T21:40:12.632Z"
+  },
+  "document": {
+    "id": "11a9ca1a-631d-4b3a-aee5-6e832f021fc4",
+    "sale_id": "e140d4df-e008-49b1-b827-09f0ed3ba6fa",
+    "schema_version": 1,
+    "receipt_kind": "NON_FISCAL",
+    "payload_json": "{\"schemaVersion\":1,\"kind\":\"SALE\",\"saleNumber\":1,\"completedAt\":\"2026-10-14T21:40:12.632Z\",\"tableCode\":\"M5\",\"paymentMethod\":\"CASH\",\"businessDisplayName\":\"FOX\",\"items\":[{\"name\":\"Ekspreso\",\"quantity\":1,\"unitPriceCents\":100,\"lineTotalCents\":100}],\"totalCents\":100,\"currency\":\"EUR\",\"nonFiscalNotice\":\"Ky dokument nuk e zëvendëson kuponin fiskal.\"}",
+    "payload_hash": "ea49307eb33f5ba6b5640450be05d39d6817012f88d950dd3b2b7f07c1d305d3",
+    "generated_from_legacy": 0,
+    "created_at": "2026-10-14T21:40:12.639Z"
+  },
+  "html": "<!doctype html><html lang=\"sq\"><head><meta charset=\"UTF-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\"><title>FOX — Kupon jo-fiskal</title><style>\n@page{margin:0}*{box-sizing:border-box}html,body{margin:0;background:white;color:black}body{width:80mm;padding:4mm;font-family:Arial,sans-serif;font-size:12px;line-height:1.4}main{width:72mm}h1{font-size:20px;margin:0 0 2mm;text-align:center}h2{font-size:15px;margin:0;text-align:center}.copy{text-align:center;font-weight:bold;font-size:17px}.meta{margin:4mm 0}.line{break-inside:avoid;padding:2mm 0;border-bottom:1px dashed #666}.name{overflow-wrap:anywhere}.amounts,.total{display:flex;justify-content:space-between;gap:4mm}.amounts span{white-space:nowrap}.total{font-size:18px;font-weight:bold;margin:4mm 0}.notice{font-weight:bold;text-align:center;margin:4mm 0;font-size:13px}.footer{text-align:center;margin-top:3mm}p{margin:1mm 0}\n</style></head><body><main><h1>FOX</h1><h2>KUPON JO-FISKAL</h2><div class=\"meta\"><p>Shitja #000001</p><p>Tavolina M5</p><p>14.10.2026 23:40</p></div><div class=\"line\"><div class=\"name\">1 × Ekspreso</div><div class=\"amounts\"><span>1.00 € / njësi</span><strong>1.00 €</strong></div></div><div class=\"total\"><span>TOTALI</span><span>1.00 €</span></div><p>Pagesa: Para të gatshme</p><p class=\"notice\">Ky dokument nuk e zëvendëson kuponin fiskal.</p><p class=\"footer\">Faleminderit!</p></main></body></html>",
+  "copyHtml": "<!doctype html><html lang=\"sq\"><head><meta charset=\"UTF-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\"><title>FOX — Kupon jo-fiskal</title><style>\n@page{margin:0}*{box-sizing:border-box}html,body{margin:0;background:white;color:black}body{width:80mm;padding:4mm;font-family:Arial,sans-serif;font-size:12px;line-height:1.4}main{width:72mm}h1{font-size:20px;margin:0 0 2mm;text-align:center}h2{font-size:15px;margin:0;text-align:center}.copy{text-align:center;font-weight:bold;font-size:17px}.meta{margin:4mm 0}.line{break-inside:avoid;padding:2mm 0;border-bottom:1px dashed #666}.name{overflow-wrap:anywhere}.amounts,.total{display:flex;justify-content:space-between;gap:4mm}.amounts span{white-space:nowrap}.total{font-size:18px;font-weight:bold;margin:4mm 0}.notice{font-weight:bold;text-align:center;margin:4mm 0;font-size:13px}.footer{text-align:center;margin-top:3mm}p{margin:1mm 0}\n</style></head><body><main><h1>FOX</h1><h2>KUPON JO-FISKAL</h2><p class=\"copy\">KOPJE</p><div class=\"meta\"><p>Shitja #000001</p><p>Tavolina M5</p><p>14.10.2026 23:40</p></div><div class=\"line\"><div class=\"name\">1 × Ekspreso</div><div class=\"amounts\"><span>1.00 € / njësi</span><strong>1.00 €</strong></div></div><div class=\"total\"><span>TOTALI</span><span>1.00 €</span></div><p>Pagesa: Para të gatshme</p><p class=\"notice\">Ky dokument nuk e zëvendëson kuponin fiskal.</p><p class=\"footer\">Faleminderit!</p></main></body></html>"
+}

@@ -1,0 +1,32 @@
+import {it,expect,inject} from 'vitest';
+import {Pool,type PoolClient} from 'pg';import fs from 'node:fs';import path from 'node:path';import {randomUUID} from 'node:crypto';
+import type {QaDatabase} from './support/postgres-setup.js';import {migrateControlPlane} from '../src/database.js';import {migrateDeviceControlPlane} from '../src/device-migration.js';import {migrateProvisioningControlPlane} from '../src/provisioning-migration.js';
+import {createVerifiedRecoveryMigrationBackup,migrateRecoveryControlPlane,verifyRecoverySchema,recoveryMigrationSql} from '../src/recovery-migration.js';
+async function fixture(run:(f:{owner:Pool;admin:Pool;api:Pool;source:QaDatabase;adminUrl:string;name:string})=>Promise<void>){
+ const source=inject('qaDatabase') as QaDatabase,name='fox_u5e_migration_'+randomUUID().replaceAll('-',''),cluster=new Pool({connectionString:source.adminUrl});await cluster.query('CREATE DATABASE '+name+' OWNER fox_cp_owner');
+ const url=(raw:string)=>{const u=new URL(raw);u.pathname='/'+name;return u.href;},owner=new Pool({connectionString:url(source.ownerUrl)}),admin=new Pool({connectionString:url(source.adminUrl)}),api=new Pool({connectionString:url(source.apiUrl)});const c=await owner.connect();try{await migrateControlPlane(c);await migrateDeviceControlPlane(c);await migrateProvisioningControlPlane(c);}finally{c.release();}
+ try{await run({owner,admin,api,source,adminUrl:url(source.adminUrl),name});}finally{await owner.end();await admin.end();await api.end();if(!/^fox_u5e_migration_[a-f0-9]{32}$/.test(name))throw Error('QA boundary');await cluster.query('DROP DATABASE '+name+' WITH(FORCE)');await cluster.end();}
+}
+const backupOptions=(f:{source:QaDatabase;adminUrl:string})=>({qaRoot:f.source.root,adminUrl:f.adminUrl,binDirectory:process.env.FOX_CP_PG_BIN??path.resolve('../work/u5b-postgres/pgsql/bin')});
+it('session termination after PG4 DDL preserves PG3 and the same verified backup supports a safe retry',async()=>fixture(async f=>{
+ const c=await f.owner.connect();c.on('error',()=>{});let terminated=false;try{const proof=await createVerifiedRecoveryMigrationBackup(c,backupOptions(f)),pid=(await c.query('SELECT pg_backend_pid() pid')).rows[0].pid,wrapped=new Proxy(c,{get(target,key){if(key==='query')return async(sql:unknown,...args:unknown[])=>{const result=await (target.query as (...v:unknown[])=>Promise<unknown>).call(target,sql,...args);if(sql===recoveryMigrationSql()){terminated=(await f.admin.query('SELECT pg_terminate_backend($1) done',[pid])).rows[0].done;throw Error('QA_SESSION_TERMINATED');}return result;};const v=Reflect.get(target,key);return typeof v==='function'?v.bind(target):v;}}) as PoolClient;await expect(migrateRecoveryControlPlane(wrapped,proof)).rejects.toThrow('QA_SESSION_TERMINATED');expect(terminated).toBe(true);const fresh=await f.owner.connect();try{expect((await fresh.query('SELECT MAX(version) n FROM fox_control.schema_migrations')).rows[0].n).toBe(3);expect((await fresh.query("SELECT to_regclass('fox_control.recovery_operations') n")).rows[0].n).toBeNull();await migrateRecoveryControlPlane(fresh,proof);await verifyRecoverySchema(fresh);}finally{fresh.release();}}finally{c.release(true);}
+}),60000);
+it('requires a verified QA backup for the explicit3→4 operation; migration is atomic and idempotent',async()=>fixture(async f=>{
+ const c=await f.owner.connect();try{await expect(migrateRecoveryControlPlane(c)).rejects.toThrow('BACKUP_REQUIRED');expect((await c.query('SELECT MAX(version) n FROM fox_control.schema_migrations')).rows[0].n).toBe(3);
+ const proof=await createVerifiedRecoveryMigrationBackup(c,backupOptions(f));expect(proof.verifiedRestore).toBe(true);await migrateRecoveryControlPlane(c,proof);await verifyRecoverySchema(c);await migrateRecoveryControlPlane(c);expect((await c.query('SELECT version FROM fox_control.schema_migrations ORDER BY version')).rows.map(r=>r.version)).toEqual([1,2,3,4]);
+ }finally{c.release();}
+}),60000);
+it('rolls DDL and version registration back when interrupted before commit',async()=>fixture(async f=>{
+ const c=await f.owner.connect();let fault=false;try{const proof=await createVerifiedRecoveryMigrationBackup(c,backupOptions(f));const wrapped=new Proxy(c,{get(target,key){if(key==='query')return async(sql:unknown,...args:unknown[])=>{const r=await (target.query as (...v:unknown[])=>Promise<unknown>).call(target,sql,...args);if(sql===recoveryMigrationSql()){fault=true;throw Error('QA_AFTER_PG4_DDL');}return r;};const v=Reflect.get(target,key);return typeof v==='function'?v.bind(target):v;}}) as PoolClient;
+ await expect(migrateRecoveryControlPlane(wrapped,proof)).rejects.toThrow('QA_AFTER_PG4_DDL');expect(fault).toBe(true);expect((await c.query('SELECT MAX(version) n FROM fox_control.schema_migrations')).rows[0].n).toBe(3);expect((await c.query("SELECT to_regclass('fox_control.recovery_operations') n")).rows[0].n).toBeNull();
+ }finally{c.release();}
+}),60000);
+it('rejects tampered backup bytes before changing schema',async()=>fixture(async f=>{
+ const c=await f.owner.connect();try{const proof=await createVerifiedRecoveryMigrationBackup(c,backupOptions(f));fs.appendFileSync(proof.file,'tamper');await expect(migrateRecoveryControlPlane(c,proof)).rejects.toThrow('BACKUP_INTEGRITY');expect((await c.query('SELECT MAX(version) n FROM fox_control.schema_migrations')).rows[0].n).toBe(3);}finally{c.release();}
+}),60000);
+it('rejects fabricated proof and the API role without upgrading its privileges',async()=>fixture(async f=>{
+ const c=await f.owner.connect(),api=await f.api.connect();try{await expect(migrateRecoveryControlPlane(c,{file:'x',digest:'a'.repeat(64),verifiedRestore:true} as never)).rejects.toThrow('BACKUP_REQUIRED');await expect(migrateRecoveryControlPlane(api)).rejects.toThrow('MIGRATION_OWNER');expect((await c.query('SELECT MAX(version) n FROM fox_control.schema_migrations')).rows[0].n).toBe(3);}finally{c.release();api.release();}
+}));
+it('does not accept another database’s verified backup as the migration prerequisite',async()=>fixture(async f=>{
+ const c=await f.owner.connect();try{const proof=await createVerifiedRecoveryMigrationBackup(c,backupOptions(f));await fixture(async other=>{const target=await other.owner.connect();try{await expect(migrateRecoveryControlPlane(target,proof)).rejects.toThrow('BACKUP_BINDING');expect((await target.query('SELECT MAX(version) n FROM fox_control.schema_migrations')).rows[0].n).toBe(3);}finally{target.release();}});}finally{c.release();}
+}),60000);

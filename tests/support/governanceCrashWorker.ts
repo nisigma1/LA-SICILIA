@@ -1,0 +1,11 @@
+import fs from 'node:fs';import path from 'node:path';
+import {openOperationalContext} from '../../electron/main/localOperationalContext';
+import {openQaStaff} from '../../electron/security/staffSession';
+import {upgradeQaGovernance,type UpgradePoint} from '../../electron/security/governanceUpgrade';
+import {assertTestDatabasePath} from '../../electron/database/safety';
+const [root,id,point]=process.argv.slice(2) as [string,string,UpgradePoint];
+assertTestDatabasePath(path.join(root,'fox.sqlite'));
+const context=openOperationalContext(root,'0.7.2-rc.4'),staff=openQaStaff(context,{wall:()=>Date.now()+60000});
+const logged=await staff.login({staffId:id,pin:'58392617'});if(!logged.ok)throw Error('QA crash login failed');
+await upgradeQaGovernance(context,staff,p=>{if(p===point){fs.writeFileSync(path.join(root,'qa-crash-point.txt'),p,{flag:'wx'});process.kill(process.pid,'SIGKILL');}});
+throw Error('QA crash point was not reached');

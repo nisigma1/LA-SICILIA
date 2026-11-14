@@ -1,0 +1,8 @@
+import {useEffect,useState} from 'react';import {activationPresentation,activationQaApi,type ActivationStatus} from '../domain/activationQa';import {StaffGate} from './StaffGate';
+export function ActivationQaGate(){const api=activationQaApi()!,[status,setStatus]=useState<ActivationStatus>(),[error,setError]=useState(false);
+ useEffect(()=>{let live=true;const read=()=>api.status().then(value=>{if(live){setStatus(value);setError(false);}}).catch(()=>{if(live)setError(true);});void read();const timer=setInterval(()=>void read(),1000);return()=>{live=false;clearInterval(timer);};},[api]);
+ if(error)return <main className="activation-state activation-blocked"><section><span>FOX · AKTIVIZIMI QA</span><h1>Autorizimi nuk mund të verifikohet</h1><p>FOX nuk do të hapë operacionet. Të dhënat lokale nuk janë ndryshuar.</p></section></main>;
+ if(!status)return <main className="activation-state activation-blocked"><section><span>FOX · AKTIVIZIMI QA</span><h1>Duke verifikuar pajisjen…</h1><p>Po kontrollohet leja lokale e firmosur.</p></section></main>;
+ const view=activationPresentation(status.state);if(view.access==='BLOCKED')return <main className="activation-state activation-blocked" data-activation-state={status.state}><section><span>FOX · AKTIVIZIMI QA</span><h1>{view.title}</h1><p>{view.message}</p><small>Aktivizimi komercial nuk është certifikuar nga ky profil sintetik.</small></section></main>;
+ return <div className="activation-shell" data-activation-state={status.state}><aside className={view.access==='HISTORY'?'activation-banner activation-warning':'activation-banner'}><strong>{view.title}</strong><span>{view.message}</span></aside><StaffGate/></div>;
+}

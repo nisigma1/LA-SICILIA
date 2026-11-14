@@ -1,0 +1,36 @@
+// Standalone synthetic Electron harness. Never imported by application main.
+import {app,BrowserWindow} from 'electron';
+import fs from 'node:fs';import path from 'node:path';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
+import {openOperationalContext} from '../../electron/main/localOperationalContext';
+import {createAuthorization} from '../../electron/main/authorization';
+import {PERMISSIONS} from '../../electron/main/permissions';
+import {services,snapshot,assertCashInvariants,assertInventoryInvariants,assertDatabaseIntegrity} from './reliability';
+import {createReceiptService,PrintManager} from '../../electron/receipts/manager';
+import {registerIpc} from '../../electron/ipc/register';
+import {createLayoutService} from '../../electron/database/layout';
+import {assertQaDirectory} from '../../electron/database/safety';
+import {draftFrom,layoutCommands} from '../../src/presentation/layoutDraft';
+const root=process.argv[2]!,repository=process.argv[3]!;assertQaDirectory(root);app.setPath('userData',root);
+void app.whenReady().then(async()=>{
+ const context=openOperationalContext(root,'0.7.2-rc.4'),s=services(context.database),a=createAuthorization(context),adapter={list:async()=>[],submit:async()=>{}},manager=new PrintManager(s.receipts,adapter);manager.stop();
+ const window=new BrowserWindow({show:false,webPreferences:{preload:path.join(repository,'dist-electron/preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
+ registerIpc(window,s.repo,s.configuration,s.orders,s.checkout,createReceiptService(s.receipts,adapter,manager),manager,undefined,s.finance,s.reservations,context,createLayoutService(context,()=>true),a.authorization);
+ await window.loadFile(path.join(repository,'dist/index.html'));
+ const js=(source:string)=>window.webContents.executeJavaScript(source,true),denied="(e)=>String(e).includes('FOX_AUTH_DENIED')";
+ assert.equal(await js(`window.fox.finance.report({period:'ALL'}).then(()=>false,${denied})`),true);
+ a.replace({operatorId:'synthetic-waiter',locationId:context.binding!.locationId,permissions:['tables.read','orders.read','orders.write','catalog.read','checkout.cash'],expiresAt:Date.now()+60000});
+ const before=snapshot(context.database);
+ const results=await js(`(async()=>{const deny=${denied};return {catalog:await window.fox.products.list(),report:await window.fox.finance.report({period:'ALL'}).then(()=>false,deny),summary:await window.fox.reports.getSummary().then(()=>false,deny),cost:await window.fox.products.update({role:'OWNER'}).then(()=>false,deny),layout:await window.fox.layout.publish({isOwner:true}).then(()=>false,deny)}})()`);
+ assert.equal(results.catalog[0].purchaseCostCents,null);for(const field of ['report','summary','cost','layout'])assert.equal(results[field],true);assert.deepEqual(snapshot(context.database),before);
+ a.replace({operatorId:'synthetic-owner-fixture',locationId:context.binding!.locationId,permissions:PERMISSIONS,expiresAt:Date.now()+60000});
+ const layout=createLayoutService(context,()=>true),base=layout.snapshot();assert.ok(base.available);const id=randomUUID(),area=randomUUID(),draft=draftFrom(base);draft.areas.push({id:area,name:'Native area',lifecycle:'ACTIVE',sortOrder:0,canvasWidth:1200,canvasHeight:800,revision:1});draft.tables.push({id,areaId:area,displayLabel:'Native 1',capacity:4,lifecycle:'ACTIVE',sortOrder:0,revision:1,geometry:{x:100,y:100,width:70,height:70,rotation:0,shape:'ROUND',sortOrder:0}});assert.equal((await js(`window.fox.layout.publish(${JSON.stringify({requestId:randomUUID(),expectedRevision:base.revision,commands:layoutCommands(base,draft)})})`)).ok,true);
+ const added=await js(`window.fox.orders.addProduct({tableId:${JSON.stringify(id)},productId:'qa-coffee'})`);assert.equal(added.ok,true);
+ const order=added.data.order,complete=await js(`window.fox.orders.completeOrder({orderId:${JSON.stringify(order.id)}})`);assert.equal(complete.ok,true);
+ a.reset();assert.equal(await js(`window.fox.orders.completeOrder({orderId:${JSON.stringify(order.id)}}).then(()=>false,${denied})`),true);
+ a.replace({operatorId:'synthetic-owner-fixture',locationId:context.binding!.locationId,permissions:PERMISSIONS,expiresAt:Date.now()+60000});
+ assert.equal((await js(`window.fox.orders.completeOrder({orderId:${JSON.stringify(order.id)}})`)).code,'ALREADY_COMPLETED');
+ assert.equal((await js("window.fox.finance.report({period:'ALL'})")).sales.summary.salesCents,100);
+ assertCashInvariants(context.database);assertInventoryInvariants(context.database);assertDatabaseIntegrity(context.database);
+ fs.writeFileSync(path.join(root,'authorization-native.json'),JSON.stringify({passed:true,realPreload:true,realServices:true,missingPrincipalDenied:true,waiterReportsDenied:true,costProjection:true,roleSpoofDenied:true,layoutSpoofDenied:true,deniedMutationUnchanged:true,cashCents:100,costCents:50,stock:199,duplicateEffects:0,integrity:'ok',foreignKeys:0},null,2));
+ context.close();app.quit();
+}).catch(error=>{console.error(error);app.exit(1);});

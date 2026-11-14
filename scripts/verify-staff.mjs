@@ -1,0 +1,9 @@
+import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import crypto from 'node:crypto';import assert from 'node:assert/strict';import {build} from 'esbuild';import electron from 'electron';import {runVerificationProcess} from './verification-process.mjs';
+const out='outputs/universal-u4b2';fs.mkdirSync(out,{recursive:true});const root=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'fox-qa-staff-')));
+const pin=()=>{while(true){const p=crypto.randomInt(10000000,99999999).toString();if(!/^(\d)\1+$/.test(p))return p;}};
+const env={...process.env,NODE_ENV:'test',FOX_QA_OWNER_SECRET:pin(),FOX_QA_WAITER_SECRET:pin()};for(const k of Object.keys(env))if(k.startsWith('FOX_VERIFY_')||['ELECTRON_RUN_AS_NODE','FOX_DEV_URL','VITEST'].includes(k))delete env[k];
+await build({entryPoints:['tests/support/staffFixture.ts'],outfile:'work/staff-fixture.cjs',bundle:true,platform:'node',format:'cjs',external:['better-sqlite3']});
+const fixture=await runVerificationProcess(electron,['work/staff-fixture.cjs',root],{env:{...env,ELECTRON_RUN_AS_NODE:'1'},timeoutMs:30000});assert.equal(fixture.status,0);
+fs.writeFileSync(path.join(out,'last-staff-qa-root.txt'),root);
+const processes=[];for(let phase=1;phase<=2;phase++){const result=await runVerificationProcess(electron,['--force-device-scale-factor=1','.'],{env:{...env,FOX_VERIFY_DIR:root,FOX_VERIFY_STAFF:'1'},timeoutMs:60000});processes.push({phase,...result});fs.writeFileSync(path.join(out,'staff-native-processes.json'),JSON.stringify(processes,null,2));assert.equal(result.status,0,JSON.stringify(result));}
+for(const name of ['staff-first.json','staff-restart.json','staff-login.png','staff-operator.png'])fs.copyFileSync(path.join(root,name),path.join(out,name));console.log('Real Electron staff login/CASH/offline/restore/restart PASS');

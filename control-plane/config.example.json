@@ -1,0 +1,16 @@
+{
+  "profile": "ISOLATED_QA",
+  "bindHost": "127.0.0.1",
+  "proposedAwsRegion": "eu-central-1",
+  "deploymentEnabled": false,
+  "provider": "Auth0",
+  "requiredTokenProfile": "RFC9068 at+jwt RS256",
+  "issuer": "https://YOUR_TENANT.eu.auth0.com/",
+  "audience": "urn:fox:control:qa",
+  "clientIds": ["REPLACE_WITH_APPROVED_PUBLIC_CLIENT_ID"],
+  "database": {"credentials": "supply privately; never commit", "migrationRoleSeparateFromApi": true},
+  "productionProvisioning": "NOT AUTHORIZED",
+  "deviceEnrollment": false,
+  "licensing": false,
+  "billing": false
+}

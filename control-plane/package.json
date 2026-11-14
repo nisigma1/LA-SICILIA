@@ -1,0 +1,13 @@
+{
+  "name": "fox-control-plane", "version": "0.1.0-u5b", "private": true, "type": "module",
+  "engines": {"node": ">=22.12.0"},
+  "scripts": {
+    "typecheck": "node ../node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+    "build": "node ../node_modules/typescript/bin/tsc -p tsconfig.build.json",
+    "pretest": "npm run build",
+    "test": "node ../node_modules/vitest/vitest.mjs run --config vitest.config.ts --maxWorkers=1",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {"jose": "6.2.13", "pg": "8.23.1"},
+  "devDependencies": {"@types/pg": "8.23.1"}
+}

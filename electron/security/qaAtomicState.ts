@@ -1,0 +1,3 @@
+import fs from 'node:fs';import {licenseCheck} from '../../control-plane/src/license-format';import {durableWrite} from '../database/backups';
+/** Private QA publication helper. Caller authenticates any recovered candidate. */
+export function atomicQaState(file:string,content:string){for(const p of [file,file+'.next'])if(fs.existsSync(p)){const s=fs.lstatSync(p);licenseCheck(s.isFile()&&!s.isSymbolicLink()&&s.nlink===1,'PROVISION_PATH');}const next=file+'.next';if(fs.existsSync(next))licenseCheck(fs.readFileSync(next,'utf8')===content,'PROVISION_STAGED_STATE');else durableWrite(next,content);fs.renameSync(next,file);}

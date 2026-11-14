@@ -1,0 +1,4297 @@
+{
+  "sourceCommit": "c218c23477cae1cbdbdc62a7c21118a5e777f659",
+  "syntheticOnly": true,
+  "versions": [
+    {
+      "version": 1,
+      "sql": "\nCREATE TABLE cafe_tables (\n  id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE CHECK(code IN ('M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13','SH1','SH2','SH3','SH4','T1','T2','T3','T4','T5','T6','T7','T8','T9','T10')),\n  area TEXT NOT NULL CHECK((area = 'MAIN' AND code IN ('M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13')) OR (area = 'BAR' AND code IN ('SH1','SH2','SH3','SH4')) OR (area = 'TERRACE' AND code IN ('T1','T2','T3','T4','T5','T6','T7','T8','T9','T10'))),\n  status TEXT NOT NULL DEFAULT 'FREE' CHECK(status IN ('FREE','ACTIVE','AWAITING_PAYMENT','RESERVED')),\n  enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)), sort_order INTEGER NOT NULL,\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n) STRICT;\nCREATE TABLE categories (\n  id TEXT PRIMARY KEY CHECK(id IN ('KAFE','CAJ','PIJE','UJE','ALKOOL')),\n  name TEXT NOT NULL UNIQUE CHECK(length(trim(name)) > 0), sort_order INTEGER NOT NULL\n) STRICT;\nCREATE TABLE products (\n  id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK(length(trim(name)) > 0),\n  category_id TEXT NOT NULL REFERENCES categories(id),\n  selling_price_cents INTEGER CHECK(selling_price_cents BETWEEN 0 AND 9007199254740991),\n  purchase_cost_cents INTEGER CHECK(purchase_cost_cents BETWEEN 0 AND 9007199254740991),\n  track_inventory INTEGER CHECK(track_inventory IN (0,1)),\n  low_stock_threshold REAL CHECK(low_stock_threshold >= 0),\n  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n) STRICT;\nCREATE TABLE orders (\n  id TEXT PRIMARY KEY, table_id TEXT NOT NULL REFERENCES cafe_tables(id),\n  status TEXT NOT NULL CHECK(status IN ('OPEN','CLOSED','CANCELLED')),\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT,\n  CHECK((status = 'CLOSED' AND closed_at IS NOT NULL) OR (status != 'CLOSED' AND closed_at IS NULL))\n) STRICT;\nCREATE UNIQUE INDEX one_open_order_per_table ON orders(table_id) WHERE status = 'OPEN';\nCREATE TABLE order_items (\n  id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id),\n  product_id TEXT NOT NULL REFERENCES products(id),\n  product_name_snapshot TEXT NOT NULL CHECK(length(trim(product_name_snapshot)) > 0),\n  quantity INTEGER NOT NULL CHECK(quantity > 0),\n  unit_price_cents INTEGER NOT NULL CHECK(unit_price_cents BETWEEN 0 AND 9007199254740991),\n  unit_cost_cents INTEGER CHECK(unit_cost_cents BETWEEN 0 AND 9007199254740991), created_at TEXT NOT NULL\n) STRICT;\nCREATE INDEX order_items_by_order ON order_items(order_id);\nCREATE TABLE inventory_balances (\n  product_id TEXT PRIMARY KEY REFERENCES products(id), quantity REAL, updated_at TEXT NOT NULL\n) STRICT;\nCREATE TABLE inventory_movements (\n  id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id),\n  type TEXT NOT NULL CHECK(type IN ('SUPPLY','SALE','MANUAL_ADJUSTMENT','REVERSAL')),\n  quantity_delta REAL NOT NULL CHECK(quantity_delta != 0),\n  related_order_id TEXT REFERENCES orders(id), note TEXT, created_at TEXT NOT NULL,\n  CHECK(type != 'SALE' OR (related_order_id IS NOT NULL AND quantity_delta < 0))\n) STRICT;\nCREATE UNIQUE INDEX one_sale_movement_per_product_order\n  ON inventory_movements(related_order_id, product_id) WHERE type = 'SALE';\nCREATE TABLE expenses (\n  id TEXT PRIMARY KEY, amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN 0 AND 9007199254740991),\n  description TEXT NOT NULL CHECK(length(trim(description)) > 0),\n  expense_date TEXT NOT NULL, created_at TEXT NOT NULL\n) STRICT;\nCREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;\n\n-- Completed transaction history and inventory audit records are append-only.\nCREATE TRIGGER closed_order_no_update BEFORE UPDATE ON orders WHEN OLD.status = 'CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END;\nCREATE TRIGGER closed_order_no_delete BEFORE DELETE ON orders WHEN OLD.status = 'CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END;\nCREATE TRIGGER order_item_insert_open BEFORE INSERT ON order_items\nWHEN COALESCE((SELECT status FROM orders WHERE id = NEW.order_id), '') != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Items require an open order'); END;\nCREATE TRIGGER order_item_update_open BEFORE UPDATE ON order_items\nWHEN COALESCE((SELECT status FROM orders WHERE id = OLD.order_id), '') != 'OPEN'\n  OR COALESCE((SELECT status FROM orders WHERE id = NEW.order_id), '') != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Items require an open order'); END;\nCREATE TRIGGER order_item_delete_open BEFORE DELETE ON order_items\nWHEN (SELECT status FROM orders WHERE id = OLD.order_id) != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Historical items are immutable'); END;\nCREATE TRIGGER movement_no_update BEFORE UPDATE ON inventory_movements\nBEGIN SELECT RAISE(ABORT, 'Inventory audit is append-only'); END;\nCREATE TRIGGER movement_no_delete BEFORE DELETE ON inventory_movements\nBEGIN SELECT RAISE(ABORT, 'Inventory audit is append-only'); END;\n",
+      "sqlSha256": "79a3c6d2c4303981184a1656518f71fd53ff946bbefc816427ecb1c3fa2dd1df",
+      "schema": [
+        {
+          "type": "index",
+          "name": "one_open_order_per_table",
+          "tbl_name": "orders",
+          "sql": "CREATE UNIQUE INDEX one_open_order_per_table ON orders(table_id) WHERE status = 'OPEN'"
+        },
+        {
+          "type": "index",
+          "name": "one_sale_movement_per_product_order",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE UNIQUE INDEX one_sale_movement_per_product_order\n  ON inventory_movements(related_order_id, product_id) WHERE type = 'SALE'"
+        },
+        {
+          "type": "index",
+          "name": "order_items_by_order",
+          "tbl_name": "order_items",
+          "sql": "CREATE INDEX order_items_by_order ON order_items(order_id)"
+        },
+        {
+          "type": "table",
+          "name": "cafe_tables",
+          "tbl_name": "cafe_tables",
+          "sql": "CREATE TABLE cafe_tables (\n  id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE CHECK(code IN ('M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13','SH1','SH2','SH3','SH4','T1','T2','T3','T4','T5','T6','T7','T8','T9','T10')),\n  area TEXT NOT NULL CHECK((area = 'MAIN' AND code IN ('M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13')) OR (area = 'BAR' AND code IN ('SH1','SH2','SH3','SH4')) OR (area = 'TERRACE' AND code IN ('T1','T2','T3','T4','T5','T6','T7','T8','T9','T10'))),\n  status TEXT NOT NULL DEFAULT 'FREE' CHECK(status IN ('FREE','ACTIVE','AWAITING_PAYMENT','RESERVED')),\n  enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)), sort_order INTEGER NOT NULL,\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "categories",
+          "tbl_name": "categories",
+          "sql": "CREATE TABLE categories (\n  id TEXT PRIMARY KEY CHECK(id IN ('KAFE','CAJ','PIJE','UJE','ALKOOL')),\n  name TEXT NOT NULL UNIQUE CHECK(length(trim(name)) > 0), sort_order INTEGER NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "expenses",
+          "tbl_name": "expenses",
+          "sql": "CREATE TABLE expenses (\n  id TEXT PRIMARY KEY, amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN 0 AND 9007199254740991),\n  description TEXT NOT NULL CHECK(length(trim(description)) > 0),\n  expense_date TEXT NOT NULL, created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "inventory_balances",
+          "tbl_name": "inventory_balances",
+          "sql": "CREATE TABLE inventory_balances (\n  product_id TEXT PRIMARY KEY REFERENCES products(id), quantity REAL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "inventory_movements",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TABLE inventory_movements (\n  id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id),\n  type TEXT NOT NULL CHECK(type IN ('SUPPLY','SALE','MANUAL_ADJUSTMENT','REVERSAL')),\n  quantity_delta REAL NOT NULL CHECK(quantity_delta != 0),\n  related_order_id TEXT REFERENCES orders(id), note TEXT, created_at TEXT NOT NULL,\n  CHECK(type != 'SALE' OR (related_order_id IS NOT NULL AND quantity_delta < 0))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "order_items",
+          "tbl_name": "order_items",
+          "sql": "CREATE TABLE order_items (\n  id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id),\n  product_id TEXT NOT NULL REFERENCES products(id),\n  product_name_snapshot TEXT NOT NULL CHECK(length(trim(product_name_snapshot)) > 0),\n  quantity INTEGER NOT NULL CHECK(quantity > 0),\n  unit_price_cents INTEGER NOT NULL CHECK(unit_price_cents BETWEEN 0 AND 9007199254740991),\n  unit_cost_cents INTEGER CHECK(unit_cost_cents BETWEEN 0 AND 9007199254740991), created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "orders",
+          "tbl_name": "orders",
+          "sql": "CREATE TABLE orders (\n  id TEXT PRIMARY KEY, table_id TEXT NOT NULL REFERENCES cafe_tables(id),\n  status TEXT NOT NULL CHECK(status IN ('OPEN','CLOSED','CANCELLED')),\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT,\n  CHECK((status = 'CLOSED' AND closed_at IS NOT NULL) OR (status != 'CLOSED' AND closed_at IS NULL))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "products",
+          "tbl_name": "products",
+          "sql": "CREATE TABLE products (\n  id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK(length(trim(name)) > 0),\n  category_id TEXT NOT NULL REFERENCES categories(id),\n  selling_price_cents INTEGER CHECK(selling_price_cents BETWEEN 0 AND 9007199254740991),\n  purchase_cost_cents INTEGER CHECK(purchase_cost_cents BETWEEN 0 AND 9007199254740991),\n  track_inventory INTEGER CHECK(track_inventory IN (0,1)),\n  low_stock_threshold REAL CHECK(low_stock_threshold >= 0),\n  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "schema_migrations",
+          "tbl_name": "schema_migrations",
+          "sql": "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "settings",
+          "tbl_name": "settings",
+          "sql": "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "trigger",
+          "name": "closed_order_no_delete",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER closed_order_no_delete BEFORE DELETE ON orders WHEN OLD.status = 'CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "closed_order_no_update",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER closed_order_no_update BEFORE UPDATE ON orders WHEN OLD.status = 'CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "movement_no_delete",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TRIGGER movement_no_delete BEFORE DELETE ON inventory_movements\nBEGIN SELECT RAISE(ABORT, 'Inventory audit is append-only'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "movement_no_update",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TRIGGER movement_no_update BEFORE UPDATE ON inventory_movements\nBEGIN SELECT RAISE(ABORT, 'Inventory audit is append-only'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_delete_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_delete_open BEFORE DELETE ON order_items\nWHEN (SELECT status FROM orders WHERE id = OLD.order_id) != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Historical items are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_insert_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_insert_open BEFORE INSERT ON order_items\nWHEN COALESCE((SELECT status FROM orders WHERE id = NEW.order_id), '') != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Items require an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_update_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_update_open BEFORE UPDATE ON order_items\nWHEN COALESCE((SELECT status FROM orders WHERE id = OLD.order_id), '') != 'OPEN'\n  OR COALESCE((SELECT status FROM orders WHERE id = NEW.order_id), '') != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Items require an open order'); END"
+        }
+      ],
+      "userVersion": 0
+    },
+    {
+      "version": 2,
+      "sql": "\nCREATE TABLE order_payments (\n  order_id TEXT PRIMARY KEY REFERENCES orders(id),\n  payment_method TEXT NOT NULL CHECK(payment_method IN ('CASH','CARD')),\n  completed_at TEXT NOT NULL\n) STRICT;\nCREATE TRIGGER payment_open_order BEFORE INSERT ON order_payments\nWHEN (SELECT status FROM orders WHERE id=NEW.order_id) != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Payment requires an open order'); END;\nCREATE TRIGGER payment_no_update BEFORE UPDATE ON order_payments\nBEGIN SELECT RAISE(ABORT, 'Payment is immutable'); END;\nCREATE TRIGGER payment_no_delete BEFORE DELETE ON order_payments\nBEGIN SELECT RAISE(ABORT, 'Payment is immutable'); END;\nCREATE INDEX completed_orders_by_date ON orders(closed_at) WHERE status='CLOSED';\n",
+      "sqlSha256": "5df5413898e3bc6a0df31dd3fc819836d5e4bbfd48c00c992988bfd182676230",
+      "schema": [
+        {
+          "type": "index",
+          "name": "completed_orders_by_date",
+          "tbl_name": "orders",
+          "sql": "CREATE INDEX completed_orders_by_date ON orders(closed_at) WHERE status='CLOSED'"
+        },
+        {
+          "type": "index",
+          "name": "one_open_order_per_table",
+          "tbl_name": "orders",
+          "sql": "CREATE UNIQUE INDEX one_open_order_per_table ON orders(table_id) WHERE status = 'OPEN'"
+        },
+        {
+          "type": "index",
+          "name": "one_sale_movement_per_product_order",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE UNIQUE INDEX one_sale_movement_per_product_order\n  ON inventory_movements(related_order_id, product_id) WHERE type = 'SALE'"
+        },
+        {
+          "type": "index",
+          "name": "order_items_by_order",
+          "tbl_name": "order_items",
+          "sql": "CREATE INDEX order_items_by_order ON order_items(order_id)"
+        },
+        {
+          "type": "table",
+          "name": "cafe_tables",
+          "tbl_name": "cafe_tables",
+          "sql": "CREATE TABLE cafe_tables (\n  id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE CHECK(code IN ('M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13','SH1','SH2','SH3','SH4','T1','T2','T3','T4','T5','T6','T7','T8','T9','T10')),\n  area TEXT NOT NULL CHECK((area = 'MAIN' AND code IN ('M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13')) OR (area = 'BAR' AND code IN ('SH1','SH2','SH3','SH4')) OR (area = 'TERRACE' AND code IN ('T1','T2','T3','T4','T5','T6','T7','T8','T9','T10'))),\n  status TEXT NOT NULL DEFAULT 'FREE' CHECK(status IN ('FREE','ACTIVE','AWAITING_PAYMENT','RESERVED')),\n  enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)), sort_order INTEGER NOT NULL,\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "categories",
+          "tbl_name": "categories",
+          "sql": "CREATE TABLE categories (\n  id TEXT PRIMARY KEY CHECK(id IN ('KAFE','CAJ','PIJE','UJE','ALKOOL')),\n  name TEXT NOT NULL UNIQUE CHECK(length(trim(name)) > 0), sort_order INTEGER NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "expenses",
+          "tbl_name": "expenses",
+          "sql": "CREATE TABLE expenses (\n  id TEXT PRIMARY KEY, amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN 0 AND 9007199254740991),\n  description TEXT NOT NULL CHECK(length(trim(description)) > 0),\n  expense_date TEXT NOT NULL, created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "inventory_balances",
+          "tbl_name": "inventory_balances",
+          "sql": "CREATE TABLE inventory_balances (\n  product_id TEXT PRIMARY KEY REFERENCES products(id), quantity REAL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "inventory_movements",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TABLE inventory_movements (\n  id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id),\n  type TEXT NOT NULL CHECK(type IN ('SUPPLY','SALE','MANUAL_ADJUSTMENT','REVERSAL')),\n  quantity_delta REAL NOT NULL CHECK(quantity_delta != 0),\n  related_order_id TEXT REFERENCES orders(id), note TEXT, created_at TEXT NOT NULL,\n  CHECK(type != 'SALE' OR (related_order_id IS NOT NULL AND quantity_delta < 0))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "order_items",
+          "tbl_name": "order_items",
+          "sql": "CREATE TABLE order_items (\n  id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id),\n  product_id TEXT NOT NULL REFERENCES products(id),\n  product_name_snapshot TEXT NOT NULL CHECK(length(trim(product_name_snapshot)) > 0),\n  quantity INTEGER NOT NULL CHECK(quantity > 0),\n  unit_price_cents INTEGER NOT NULL CHECK(unit_price_cents BETWEEN 0 AND 9007199254740991),\n  unit_cost_cents INTEGER CHECK(unit_cost_cents BETWEEN 0 AND 9007199254740991), created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "order_payments",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TABLE order_payments (\n  order_id TEXT PRIMARY KEY REFERENCES orders(id),\n  payment_method TEXT NOT NULL CHECK(payment_method IN ('CASH','CARD')),\n  completed_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "orders",
+          "tbl_name": "orders",
+          "sql": "CREATE TABLE orders (\n  id TEXT PRIMARY KEY, table_id TEXT NOT NULL REFERENCES cafe_tables(id),\n  status TEXT NOT NULL CHECK(status IN ('OPEN','CLOSED','CANCELLED')),\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT,\n  CHECK((status = 'CLOSED' AND closed_at IS NOT NULL) OR (status != 'CLOSED' AND closed_at IS NULL))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "products",
+          "tbl_name": "products",
+          "sql": "CREATE TABLE products (\n  id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK(length(trim(name)) > 0),\n  category_id TEXT NOT NULL REFERENCES categories(id),\n  selling_price_cents INTEGER CHECK(selling_price_cents BETWEEN 0 AND 9007199254740991),\n  purchase_cost_cents INTEGER CHECK(purchase_cost_cents BETWEEN 0 AND 9007199254740991),\n  track_inventory INTEGER CHECK(track_inventory IN (0,1)),\n  low_stock_threshold REAL CHECK(low_stock_threshold >= 0),\n  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "schema_migrations",
+          "tbl_name": "schema_migrations",
+          "sql": "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "settings",
+          "tbl_name": "settings",
+          "sql": "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "trigger",
+          "name": "closed_order_no_delete",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER closed_order_no_delete BEFORE DELETE ON orders WHEN OLD.status = 'CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "closed_order_no_update",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER closed_order_no_update BEFORE UPDATE ON orders WHEN OLD.status = 'CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "movement_no_delete",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TRIGGER movement_no_delete BEFORE DELETE ON inventory_movements\nBEGIN SELECT RAISE(ABORT, 'Inventory audit is append-only'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "movement_no_update",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TRIGGER movement_no_update BEFORE UPDATE ON inventory_movements\nBEGIN SELECT RAISE(ABORT, 'Inventory audit is append-only'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_delete_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_delete_open BEFORE DELETE ON order_items\nWHEN (SELECT status FROM orders WHERE id = OLD.order_id) != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Historical items are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_insert_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_insert_open BEFORE INSERT ON order_items\nWHEN COALESCE((SELECT status FROM orders WHERE id = NEW.order_id), '') != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Items require an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_update_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_update_open BEFORE UPDATE ON order_items\nWHEN COALESCE((SELECT status FROM orders WHERE id = OLD.order_id), '') != 'OPEN'\n  OR COALESCE((SELECT status FROM orders WHERE id = NEW.order_id), '') != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Items require an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_no_delete",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_no_delete BEFORE DELETE ON order_payments\nBEGIN SELECT RAISE(ABORT, 'Payment is immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_no_update",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_no_update BEFORE UPDATE ON order_payments\nBEGIN SELECT RAISE(ABORT, 'Payment is immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_open_order",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_open_order BEFORE INSERT ON order_payments\nWHEN (SELECT status FROM orders WHERE id=NEW.order_id) != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Payment requires an open order'); END"
+        }
+      ],
+      "userVersion": 0
+    },
+    {
+      "version": 3,
+      "sql": "\nALTER TABLE orders ADD COLUMN sale_number INTEGER CHECK(sale_number BETWEEN 1 AND 9007199254740991);\n-- Only the new presentation identity is backfilled, in the migration's immediate transaction.\nDROP TRIGGER closed_order_no_update;\nWITH numbered AS (\n  SELECT id, ROW_NUMBER() OVER (ORDER BY closed_at ASC, id ASC) AS number FROM orders WHERE status='CLOSED'\n)\nUPDATE orders SET sale_number=(SELECT number FROM numbered WHERE numbered.id=orders.id) WHERE status='CLOSED';\nCREATE UNIQUE INDEX unique_sale_number ON orders(sale_number) WHERE sale_number IS NOT NULL;\nCREATE TRIGGER closed_order_no_update BEFORE UPDATE ON orders WHEN OLD.status='CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END;\nCREATE TRIGGER sale_number_on_completion BEFORE UPDATE ON orders\nWHEN (NEW.status='CLOSED' AND NEW.sale_number IS NULL)\n  OR (NEW.status!='CLOSED' AND NEW.sale_number IS NOT NULL)\nBEGIN SELECT RAISE(ABORT, 'Sale number requires completion'); END;\nCREATE TRIGGER sale_number_on_insert BEFORE INSERT ON orders\nWHEN (NEW.status='CLOSED' AND NEW.sale_number IS NULL)\n  OR (NEW.status!='CLOSED' AND NEW.sale_number IS NOT NULL)\nBEGIN SELECT RAISE(ABORT, 'Sale number requires completion'); END;\n",
+      "sqlSha256": "aadd8061025fb3162c6f64abc1a4ec33622713bcab5b677e5ebf9614ca76278d",
+      "schema": [
+        {
+          "type": "index",
+          "name": "completed_orders_by_date",
+          "tbl_name": "orders",
+          "sql": "CREATE INDEX completed_orders_by_date ON orders(closed_at) WHERE status='CLOSED'"
+        },
+        {
+          "type": "index",
+          "name": "one_open_order_per_table",
+          "tbl_name": "orders",
+          "sql": "CREATE UNIQUE INDEX one_open_order_per_table ON orders(table_id) WHERE status = 'OPEN'"
+        },
+        {
+          "type": "index",
+          "name": "one_sale_movement_per_product_order",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE UNIQUE INDEX one_sale_movement_per_product_order\n  ON inventory_movements(related_order_id, product_id) WHERE type = 'SALE'"
+        },
+        {
+          "type": "index",
+          "name": "order_items_by_order",
+          "tbl_name": "order_items",
+          "sql": "CREATE INDEX order_items_by_order ON order_items(order_id)"
+        },
+        {
+          "type": "index",
+          "name": "unique_sale_number",
+          "tbl_name": "orders",
+          "sql": "CREATE UNIQUE INDEX unique_sale_number ON orders(sale_number) WHERE sale_number IS NOT NULL"
+        },
+        {
+          "type": "table",
+          "name": "cafe_tables",
+          "tbl_name": "cafe_tables",
+          "sql": "CREATE TABLE cafe_tables (\n  id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE CHECK(code IN ('M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13','SH1','SH2','SH3','SH4','T1','T2','T3','T4','T5','T6','T7','T8','T9','T10')),\n  area TEXT NOT NULL CHECK((area = 'MAIN' AND code IN ('M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13')) OR (area = 'BAR' AND code IN ('SH1','SH2','SH3','SH4')) OR (area = 'TERRACE' AND code IN ('T1','T2','T3','T4','T5','T6','T7','T8','T9','T10'))),\n  status TEXT NOT NULL DEFAULT 'FREE' CHECK(status IN ('FREE','ACTIVE','AWAITING_PAYMENT','RESERVED')),\n  enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)), sort_order INTEGER NOT NULL,\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "categories",
+          "tbl_name": "categories",
+          "sql": "CREATE TABLE categories (\n  id TEXT PRIMARY KEY CHECK(id IN ('KAFE','CAJ','PIJE','UJE','ALKOOL')),\n  name TEXT NOT NULL UNIQUE CHECK(length(trim(name)) > 0), sort_order INTEGER NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "expenses",
+          "tbl_name": "expenses",
+          "sql": "CREATE TABLE expenses (\n  id TEXT PRIMARY KEY, amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN 0 AND 9007199254740991),\n  description TEXT NOT NULL CHECK(length(trim(description)) > 0),\n  expense_date TEXT NOT NULL, created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "inventory_balances",
+          "tbl_name": "inventory_balances",
+          "sql": "CREATE TABLE inventory_balances (\n  product_id TEXT PRIMARY KEY REFERENCES products(id), quantity REAL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "inventory_movements",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TABLE inventory_movements (\n  id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id),\n  type TEXT NOT NULL CHECK(type IN ('SUPPLY','SALE','MANUAL_ADJUSTMENT','REVERSAL')),\n  quantity_delta REAL NOT NULL CHECK(quantity_delta != 0),\n  related_order_id TEXT REFERENCES orders(id), note TEXT, created_at TEXT NOT NULL,\n  CHECK(type != 'SALE' OR (related_order_id IS NOT NULL AND quantity_delta < 0))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "order_items",
+          "tbl_name": "order_items",
+          "sql": "CREATE TABLE order_items (\n  id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id),\n  product_id TEXT NOT NULL REFERENCES products(id),\n  product_name_snapshot TEXT NOT NULL CHECK(length(trim(product_name_snapshot)) > 0),\n  quantity INTEGER NOT NULL CHECK(quantity > 0),\n  unit_price_cents INTEGER NOT NULL CHECK(unit_price_cents BETWEEN 0 AND 9007199254740991),\n  unit_cost_cents INTEGER CHECK(unit_cost_cents BETWEEN 0 AND 9007199254740991), created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "order_payments",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TABLE order_payments (\n  order_id TEXT PRIMARY KEY REFERENCES orders(id),\n  payment_method TEXT NOT NULL CHECK(payment_method IN ('CASH','CARD')),\n  completed_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "orders",
+          "tbl_name": "orders",
+          "sql": "CREATE TABLE orders (\n  id TEXT PRIMARY KEY, table_id TEXT NOT NULL REFERENCES cafe_tables(id),\n  status TEXT NOT NULL CHECK(status IN ('OPEN','CLOSED','CANCELLED')),\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT, sale_number INTEGER CHECK(sale_number BETWEEN 1 AND 9007199254740991),\n  CHECK((status = 'CLOSED' AND closed_at IS NOT NULL) OR (status != 'CLOSED' AND closed_at IS NULL))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "products",
+          "tbl_name": "products",
+          "sql": "CREATE TABLE products (\n  id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK(length(trim(name)) > 0),\n  category_id TEXT NOT NULL REFERENCES categories(id),\n  selling_price_cents INTEGER CHECK(selling_price_cents BETWEEN 0 AND 9007199254740991),\n  purchase_cost_cents INTEGER CHECK(purchase_cost_cents BETWEEN 0 AND 9007199254740991),\n  track_inventory INTEGER CHECK(track_inventory IN (0,1)),\n  low_stock_threshold REAL CHECK(low_stock_threshold >= 0),\n  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "schema_migrations",
+          "tbl_name": "schema_migrations",
+          "sql": "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "settings",
+          "tbl_name": "settings",
+          "sql": "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "trigger",
+          "name": "closed_order_no_delete",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER closed_order_no_delete BEFORE DELETE ON orders WHEN OLD.status = 'CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "closed_order_no_update",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER closed_order_no_update BEFORE UPDATE ON orders WHEN OLD.status='CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "movement_no_delete",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TRIGGER movement_no_delete BEFORE DELETE ON inventory_movements\nBEGIN SELECT RAISE(ABORT, 'Inventory audit is append-only'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "movement_no_update",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TRIGGER movement_no_update BEFORE UPDATE ON inventory_movements\nBEGIN SELECT RAISE(ABORT, 'Inventory audit is append-only'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_delete_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_delete_open BEFORE DELETE ON order_items\nWHEN (SELECT status FROM orders WHERE id = OLD.order_id) != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Historical items are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_insert_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_insert_open BEFORE INSERT ON order_items\nWHEN COALESCE((SELECT status FROM orders WHERE id = NEW.order_id), '') != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Items require an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_update_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_update_open BEFORE UPDATE ON order_items\nWHEN COALESCE((SELECT status FROM orders WHERE id = OLD.order_id), '') != 'OPEN'\n  OR COALESCE((SELECT status FROM orders WHERE id = NEW.order_id), '') != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Items require an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_no_delete",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_no_delete BEFORE DELETE ON order_payments\nBEGIN SELECT RAISE(ABORT, 'Payment is immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_no_update",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_no_update BEFORE UPDATE ON order_payments\nBEGIN SELECT RAISE(ABORT, 'Payment is immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_open_order",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_open_order BEFORE INSERT ON order_payments\nWHEN (SELECT status FROM orders WHERE id=NEW.order_id) != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Payment requires an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "sale_number_on_completion",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER sale_number_on_completion BEFORE UPDATE ON orders\nWHEN (NEW.status='CLOSED' AND NEW.sale_number IS NULL)\n  OR (NEW.status!='CLOSED' AND NEW.sale_number IS NOT NULL)\nBEGIN SELECT RAISE(ABORT, 'Sale number requires completion'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "sale_number_on_insert",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER sale_number_on_insert BEFORE INSERT ON orders\nWHEN (NEW.status='CLOSED' AND NEW.sale_number IS NULL)\n  OR (NEW.status!='CLOSED' AND NEW.sale_number IS NOT NULL)\nBEGIN SELECT RAISE(ABORT, 'Sale number requires completion'); END"
+        }
+      ],
+      "userVersion": 0
+    },
+    {
+      "version": 4,
+      "sql": "\nCREATE TABLE receipt_documents (\n id TEXT PRIMARY KEY, sale_id TEXT NOT NULL UNIQUE REFERENCES orders(id), schema_version INTEGER NOT NULL CHECK(schema_version=1),\n receipt_kind TEXT NOT NULL CHECK(receipt_kind='NON_FISCAL'), payload_json TEXT NOT NULL, payload_hash TEXT NOT NULL,\n generated_from_legacy INTEGER NOT NULL CHECK(generated_from_legacy IN (0,1)), created_at TEXT NOT NULL\n) STRICT;\nCREATE TRIGGER receipt_document_closed BEFORE INSERT ON receipt_documents\nWHEN COALESCE((SELECT status FROM orders WHERE id=NEW.sale_id),'')!='CLOSED'\nBEGIN SELECT RAISE(ABORT,'Receipt requires a closed sale'); END;\nCREATE TRIGGER receipt_document_no_update BEFORE UPDATE ON receipt_documents BEGIN SELECT RAISE(ABORT,'Receipt immutable'); END;\nCREATE TRIGGER receipt_document_no_delete BEFORE DELETE ON receipt_documents BEGIN SELECT RAISE(ABORT,'Receipt immutable'); END;\nCREATE TABLE receipt_print_jobs (\n id TEXT PRIMARY KEY, receipt_document_id TEXT REFERENCES receipt_documents(id), sale_id TEXT REFERENCES orders(id),\n job_kind TEXT NOT NULL CHECK(job_kind IN ('ORIGINAL_AUTO','ORIGINAL_RETRY','COPY','TEST')), reason TEXT NOT NULL,\n printer_device_name TEXT NOT NULL CHECK(length(printer_device_name)>0), printer_display_name TEXT NOT NULL,\n status TEXT NOT NULL CHECK(status IN ('PENDING','SUBMITTING','SUBMITTED','FAILED','UNKNOWN','CANCELLED')),\n test_payload_json TEXT, created_at TEXT NOT NULL, queued_at TEXT NOT NULL, started_at TEXT, submitted_at TEXT, finished_at TEXT,\n last_error_code TEXT, attempt_count INTEGER NOT NULL DEFAULT 0 CHECK(attempt_count>=0),\n CHECK((job_kind='TEST' AND sale_id IS NULL AND receipt_document_id IS NULL AND test_payload_json IS NOT NULL)\n OR (job_kind!='TEST' AND sale_id IS NOT NULL AND receipt_document_id IS NOT NULL AND test_payload_json IS NULL))\n) STRICT;\nCREATE UNIQUE INDEX receipt_original_auto_once ON receipt_print_jobs(sale_id) WHERE job_kind IN ('ORIGINAL_AUTO','ORIGINAL_RETRY');\nCREATE UNIQUE INDEX receipt_active_sale_job ON receipt_print_jobs(sale_id) WHERE status IN ('PENDING','SUBMITTING');\nCREATE INDEX receipt_pending_queue ON receipt_print_jobs(status,queued_at);\nCREATE TABLE receipt_print_attempts (\n id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES receipt_print_jobs(id), attempt_number INTEGER NOT NULL,\n started_at TEXT NOT NULL, finished_at TEXT, outcome TEXT NOT NULL CHECK(outcome IN ('SUBMITTING','SUBMITTED','FAILED','UNKNOWN')),\n error_code TEXT, UNIQUE(job_id,attempt_number)\n) STRICT;\nCREATE TRIGGER receipt_attempt_no_delete BEFORE DELETE ON receipt_print_attempts BEGIN SELECT RAISE(ABORT,'Print audit retained'); END;\nCREATE TRIGGER receipt_attempt_finished BEFORE UPDATE ON receipt_print_attempts WHEN OLD.outcome!='SUBMITTING' BEGIN SELECT RAISE(ABORT,'Print audit immutable'); END;\nCREATE TABLE receipt_generation_errors (sale_id TEXT PRIMARY KEY REFERENCES orders(id), code TEXT NOT NULL, created_at TEXT NOT NULL) STRICT;\nINSERT INTO settings(key,value) VALUES ('receipt_printer','null'),('receipt_auto_print','false');\n",
+      "sqlSha256": "81ced31999882436aaadb44db54698550a6190b6be953fc4eb75bc902e67fb35",
+      "schema": [
+        {
+          "type": "index",
+          "name": "completed_orders_by_date",
+          "tbl_name": "orders",
+          "sql": "CREATE INDEX completed_orders_by_date ON orders(closed_at) WHERE status='CLOSED'"
+        },
+        {
+          "type": "index",
+          "name": "one_open_order_per_table",
+          "tbl_name": "orders",
+          "sql": "CREATE UNIQUE INDEX one_open_order_per_table ON orders(table_id) WHERE status = 'OPEN'"
+        },
+        {
+          "type": "index",
+          "name": "one_sale_movement_per_product_order",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE UNIQUE INDEX one_sale_movement_per_product_order\n  ON inventory_movements(related_order_id, product_id) WHERE type = 'SALE'"
+        },
+        {
+          "type": "index",
+          "name": "order_items_by_order",
+          "tbl_name": "order_items",
+          "sql": "CREATE INDEX order_items_by_order ON order_items(order_id)"
+        },
+        {
+          "type": "index",
+          "name": "receipt_active_sale_job",
+          "tbl_name": "receipt_print_jobs",
+          "sql": "CREATE UNIQUE INDEX receipt_active_sale_job ON receipt_print_jobs(sale_id) WHERE status IN ('PENDING','SUBMITTING')"
+        },
+        {
+          "type": "index",
+          "name": "receipt_original_auto_once",
+          "tbl_name": "receipt_print_jobs",
+          "sql": "CREATE UNIQUE INDEX receipt_original_auto_once ON receipt_print_jobs(sale_id) WHERE job_kind IN ('ORIGINAL_AUTO','ORIGINAL_RETRY')"
+        },
+        {
+          "type": "index",
+          "name": "receipt_pending_queue",
+          "tbl_name": "receipt_print_jobs",
+          "sql": "CREATE INDEX receipt_pending_queue ON receipt_print_jobs(status,queued_at)"
+        },
+        {
+          "type": "index",
+          "name": "unique_sale_number",
+          "tbl_name": "orders",
+          "sql": "CREATE UNIQUE INDEX unique_sale_number ON orders(sale_number) WHERE sale_number IS NOT NULL"
+        },
+        {
+          "type": "table",
+          "name": "cafe_tables",
+          "tbl_name": "cafe_tables",
+          "sql": "CREATE TABLE cafe_tables (\n  id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE CHECK(code IN ('M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13','SH1','SH2','SH3','SH4','T1','T2','T3','T4','T5','T6','T7','T8','T9','T10')),\n  area TEXT NOT NULL CHECK((area = 'MAIN' AND code IN ('M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13')) OR (area = 'BAR' AND code IN ('SH1','SH2','SH3','SH4')) OR (area = 'TERRACE' AND code IN ('T1','T2','T3','T4','T5','T6','T7','T8','T9','T10'))),\n  status TEXT NOT NULL DEFAULT 'FREE' CHECK(status IN ('FREE','ACTIVE','AWAITING_PAYMENT','RESERVED')),\n  enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)), sort_order INTEGER NOT NULL,\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "categories",
+          "tbl_name": "categories",
+          "sql": "CREATE TABLE categories (\n  id TEXT PRIMARY KEY CHECK(id IN ('KAFE','CAJ','PIJE','UJE','ALKOOL')),\n  name TEXT NOT NULL UNIQUE CHECK(length(trim(name)) > 0), sort_order INTEGER NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "expenses",
+          "tbl_name": "expenses",
+          "sql": "CREATE TABLE expenses (\n  id TEXT PRIMARY KEY, amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN 0 AND 9007199254740991),\n  description TEXT NOT NULL CHECK(length(trim(description)) > 0),\n  expense_date TEXT NOT NULL, created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "inventory_balances",
+          "tbl_name": "inventory_balances",
+          "sql": "CREATE TABLE inventory_balances (\n  product_id TEXT PRIMARY KEY REFERENCES products(id), quantity REAL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "inventory_movements",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TABLE inventory_movements (\n  id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id),\n  type TEXT NOT NULL CHECK(type IN ('SUPPLY','SALE','MANUAL_ADJUSTMENT','REVERSAL')),\n  quantity_delta REAL NOT NULL CHECK(quantity_delta != 0),\n  related_order_id TEXT REFERENCES orders(id), note TEXT, created_at TEXT NOT NULL,\n  CHECK(type != 'SALE' OR (related_order_id IS NOT NULL AND quantity_delta < 0))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "order_items",
+          "tbl_name": "order_items",
+          "sql": "CREATE TABLE order_items (\n  id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id),\n  product_id TEXT NOT NULL REFERENCES products(id),\n  product_name_snapshot TEXT NOT NULL CHECK(length(trim(product_name_snapshot)) > 0),\n  quantity INTEGER NOT NULL CHECK(quantity > 0),\n  unit_price_cents INTEGER NOT NULL CHECK(unit_price_cents BETWEEN 0 AND 9007199254740991),\n  unit_cost_cents INTEGER CHECK(unit_cost_cents BETWEEN 0 AND 9007199254740991), created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "order_payments",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TABLE order_payments (\n  order_id TEXT PRIMARY KEY REFERENCES orders(id),\n  payment_method TEXT NOT NULL CHECK(payment_method IN ('CASH','CARD')),\n  completed_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "orders",
+          "tbl_name": "orders",
+          "sql": "CREATE TABLE orders (\n  id TEXT PRIMARY KEY, table_id TEXT NOT NULL REFERENCES cafe_tables(id),\n  status TEXT NOT NULL CHECK(status IN ('OPEN','CLOSED','CANCELLED')),\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT, sale_number INTEGER CHECK(sale_number BETWEEN 1 AND 9007199254740991),\n  CHECK((status = 'CLOSED' AND closed_at IS NOT NULL) OR (status != 'CLOSED' AND closed_at IS NULL))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "products",
+          "tbl_name": "products",
+          "sql": "CREATE TABLE products (\n  id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK(length(trim(name)) > 0),\n  category_id TEXT NOT NULL REFERENCES categories(id),\n  selling_price_cents INTEGER CHECK(selling_price_cents BETWEEN 0 AND 9007199254740991),\n  purchase_cost_cents INTEGER CHECK(purchase_cost_cents BETWEEN 0 AND 9007199254740991),\n  track_inventory INTEGER CHECK(track_inventory IN (0,1)),\n  low_stock_threshold REAL CHECK(low_stock_threshold >= 0),\n  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "receipt_documents",
+          "tbl_name": "receipt_documents",
+          "sql": "CREATE TABLE receipt_documents (\n id TEXT PRIMARY KEY, sale_id TEXT NOT NULL UNIQUE REFERENCES orders(id), schema_version INTEGER NOT NULL CHECK(schema_version=1),\n receipt_kind TEXT NOT NULL CHECK(receipt_kind='NON_FISCAL'), payload_json TEXT NOT NULL, payload_hash TEXT NOT NULL,\n generated_from_legacy INTEGER NOT NULL CHECK(generated_from_legacy IN (0,1)), created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "receipt_generation_errors",
+          "tbl_name": "receipt_generation_errors",
+          "sql": "CREATE TABLE receipt_generation_errors (sale_id TEXT PRIMARY KEY REFERENCES orders(id), code TEXT NOT NULL, created_at TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "receipt_print_attempts",
+          "tbl_name": "receipt_print_attempts",
+          "sql": "CREATE TABLE receipt_print_attempts (\n id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES receipt_print_jobs(id), attempt_number INTEGER NOT NULL,\n started_at TEXT NOT NULL, finished_at TEXT, outcome TEXT NOT NULL CHECK(outcome IN ('SUBMITTING','SUBMITTED','FAILED','UNKNOWN')),\n error_code TEXT, UNIQUE(job_id,attempt_number)\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "receipt_print_jobs",
+          "tbl_name": "receipt_print_jobs",
+          "sql": "CREATE TABLE receipt_print_jobs (\n id TEXT PRIMARY KEY, receipt_document_id TEXT REFERENCES receipt_documents(id), sale_id TEXT REFERENCES orders(id),\n job_kind TEXT NOT NULL CHECK(job_kind IN ('ORIGINAL_AUTO','ORIGINAL_RETRY','COPY','TEST')), reason TEXT NOT NULL,\n printer_device_name TEXT NOT NULL CHECK(length(printer_device_name)>0), printer_display_name TEXT NOT NULL,\n status TEXT NOT NULL CHECK(status IN ('PENDING','SUBMITTING','SUBMITTED','FAILED','UNKNOWN','CANCELLED')),\n test_payload_json TEXT, created_at TEXT NOT NULL, queued_at TEXT NOT NULL, started_at TEXT, submitted_at TEXT, finished_at TEXT,\n last_error_code TEXT, attempt_count INTEGER NOT NULL DEFAULT 0 CHECK(attempt_count>=0),\n CHECK((job_kind='TEST' AND sale_id IS NULL AND receipt_document_id IS NULL AND test_payload_json IS NOT NULL)\n OR (job_kind!='TEST' AND sale_id IS NOT NULL AND receipt_document_id IS NOT NULL AND test_payload_json IS NULL))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "schema_migrations",
+          "tbl_name": "schema_migrations",
+          "sql": "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "settings",
+          "tbl_name": "settings",
+          "sql": "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "trigger",
+          "name": "closed_order_no_delete",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER closed_order_no_delete BEFORE DELETE ON orders WHEN OLD.status = 'CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "closed_order_no_update",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER closed_order_no_update BEFORE UPDATE ON orders WHEN OLD.status='CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "movement_no_delete",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TRIGGER movement_no_delete BEFORE DELETE ON inventory_movements\nBEGIN SELECT RAISE(ABORT, 'Inventory audit is append-only'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "movement_no_update",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TRIGGER movement_no_update BEFORE UPDATE ON inventory_movements\nBEGIN SELECT RAISE(ABORT, 'Inventory audit is append-only'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_delete_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_delete_open BEFORE DELETE ON order_items\nWHEN (SELECT status FROM orders WHERE id = OLD.order_id) != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Historical items are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_insert_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_insert_open BEFORE INSERT ON order_items\nWHEN COALESCE((SELECT status FROM orders WHERE id = NEW.order_id), '') != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Items require an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_update_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_update_open BEFORE UPDATE ON order_items\nWHEN COALESCE((SELECT status FROM orders WHERE id = OLD.order_id), '') != 'OPEN'\n  OR COALESCE((SELECT status FROM orders WHERE id = NEW.order_id), '') != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Items require an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_no_delete",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_no_delete BEFORE DELETE ON order_payments\nBEGIN SELECT RAISE(ABORT, 'Payment is immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_no_update",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_no_update BEFORE UPDATE ON order_payments\nBEGIN SELECT RAISE(ABORT, 'Payment is immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_open_order",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_open_order BEFORE INSERT ON order_payments\nWHEN (SELECT status FROM orders WHERE id=NEW.order_id) != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Payment requires an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_attempt_finished",
+          "tbl_name": "receipt_print_attempts",
+          "sql": "CREATE TRIGGER receipt_attempt_finished BEFORE UPDATE ON receipt_print_attempts WHEN OLD.outcome!='SUBMITTING' BEGIN SELECT RAISE(ABORT,'Print audit immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_attempt_no_delete",
+          "tbl_name": "receipt_print_attempts",
+          "sql": "CREATE TRIGGER receipt_attempt_no_delete BEFORE DELETE ON receipt_print_attempts BEGIN SELECT RAISE(ABORT,'Print audit retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_document_closed",
+          "tbl_name": "receipt_documents",
+          "sql": "CREATE TRIGGER receipt_document_closed BEFORE INSERT ON receipt_documents\nWHEN COALESCE((SELECT status FROM orders WHERE id=NEW.sale_id),'')!='CLOSED'\nBEGIN SELECT RAISE(ABORT,'Receipt requires a closed sale'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_document_no_delete",
+          "tbl_name": "receipt_documents",
+          "sql": "CREATE TRIGGER receipt_document_no_delete BEFORE DELETE ON receipt_documents BEGIN SELECT RAISE(ABORT,'Receipt immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_document_no_update",
+          "tbl_name": "receipt_documents",
+          "sql": "CREATE TRIGGER receipt_document_no_update BEFORE UPDATE ON receipt_documents BEGIN SELECT RAISE(ABORT,'Receipt immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "sale_number_on_completion",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER sale_number_on_completion BEFORE UPDATE ON orders\nWHEN (NEW.status='CLOSED' AND NEW.sale_number IS NULL)\n  OR (NEW.status!='CLOSED' AND NEW.sale_number IS NOT NULL)\nBEGIN SELECT RAISE(ABORT, 'Sale number requires completion'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "sale_number_on_insert",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER sale_number_on_insert BEFORE INSERT ON orders\nWHEN (NEW.status='CLOSED' AND NEW.sale_number IS NULL)\n  OR (NEW.status!='CLOSED' AND NEW.sale_number IS NOT NULL)\nBEGIN SELECT RAISE(ABORT, 'Sale number requires completion'); END"
+        }
+      ],
+      "userVersion": 0
+    },
+    {
+      "version": 5,
+      "sql": "\nCREATE TABLE expense_revisions (\n id TEXT PRIMARY KEY, expense_id TEXT NOT NULL REFERENCES expenses(id),\n previous_revision_id TEXT UNIQUE REFERENCES expense_revisions(id),\n amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN 0 AND 9007199254740991),\n category TEXT NOT NULL CHECK(category IN ('RENT','SALARIES','ELECTRICITY','WATER','INTERNET','SUPPLIES','MAINTENANCE','TRANSPORT','OTHER')),\n occurred_at TEXT NOT NULL, expense_date TEXT NOT NULL, description TEXT NOT NULL,\n paid_from_till INTEGER CHECK(paid_from_till IN (0,1) OR (paid_from_till IS NULL AND request_json='legacy-original')), note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, request_json TEXT NOT NULL\n) STRICT;\nCREATE UNIQUE INDEX expense_original_once ON expense_revisions(expense_id) WHERE previous_revision_id IS NULL;\nCREATE INDEX expense_revision_date ON expense_revisions(expense_date);\nCREATE TRIGGER expense_revision_chain BEFORE INSERT ON expense_revisions\nWHEN NEW.previous_revision_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM expense_revisions WHERE id=NEW.previous_revision_id AND expense_id=NEW.expense_id)\nBEGIN SELECT RAISE(ABORT,'Expense revision requires its own original'); END;\nCREATE TRIGGER expense_no_update BEFORE UPDATE ON expenses BEGIN SELECT RAISE(ABORT,'Expense history immutable'); END;\nCREATE TRIGGER expense_no_delete BEFORE DELETE ON expenses BEGIN SELECT RAISE(ABORT,'Expense history retained'); END;\nCREATE TRIGGER expense_revision_no_update BEFORE UPDATE ON expense_revisions BEGIN SELECT RAISE(ABORT,'Expense revision immutable'); END;\nCREATE TRIGGER expense_revision_no_delete BEFORE DELETE ON expense_revisions BEGIN SELECT RAISE(ABORT,'Expense revision retained'); END;\nCREATE TABLE stock_losses (\n id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id), product_name_snapshot TEXT NOT NULL,\n quantity REAL NOT NULL CHECK(quantity>0 AND quantity<=9007199254740991), reason TEXT NOT NULL CHECK(reason IN ('DAMAGED','EXPIRED','WASTE','MISSING','OTHER')),\n note TEXT NOT NULL, unit_cost_cents INTEGER CHECK(unit_cost_cents BETWEEN 0 AND 9007199254740991),\n total_cost_cents INTEGER CHECK(total_cost_cents BETWEEN 0 AND 9007199254740991),\n movement_id TEXT NOT NULL UNIQUE REFERENCES inventory_movements(id), occurred_at TEXT NOT NULL, business_date TEXT NOT NULL, request_json TEXT NOT NULL,\n CHECK((unit_cost_cents IS NULL AND total_cost_cents IS NULL) OR (unit_cost_cents IS NOT NULL AND total_cost_cents IS NOT NULL))\n) STRICT;\nCREATE INDEX stock_loss_date ON stock_losses(business_date);\nCREATE TRIGGER stock_loss_movement BEFORE INSERT ON stock_losses\nWHEN NOT EXISTS(SELECT 1 FROM inventory_movements WHERE id=NEW.movement_id AND product_id=NEW.product_id AND type='MANUAL_ADJUSTMENT' AND quantity_delta=-NEW.quantity AND related_order_id IS NULL)\nBEGIN SELECT RAISE(ABORT,'Loss requires matching stock movement'); END;\nCREATE TRIGGER stock_loss_no_update BEFORE UPDATE ON stock_losses BEGIN SELECT RAISE(ABORT,'Stock loss immutable'); END;\nCREATE TRIGGER stock_loss_no_delete BEFORE DELETE ON stock_losses BEGIN SELECT RAISE(ABORT,'Stock loss retained'); END;\nCREATE TABLE cash_sessions (\n id TEXT PRIMARY KEY, started_at TEXT NOT NULL\n) STRICT;\nCREATE TABLE cash_closes (\n id TEXT PRIMARY KEY, session_id TEXT NOT NULL UNIQUE REFERENCES cash_sessions(id), business_date TEXT NOT NULL,\n opening_cents INTEGER NOT NULL CHECK(opening_cents BETWEEN 0 AND 9007199254740991),\n cash_sales_cents INTEGER NOT NULL CHECK(cash_sales_cents BETWEEN 0 AND 9007199254740991),\n cash_expenses_cents INTEGER NOT NULL,\n supply_cents INTEGER NOT NULL CHECK(supply_cents BETWEEN 0 AND 9007199254740991),\n manual_in_cents INTEGER NOT NULL CHECK(manual_in_cents BETWEEN 0 AND 9007199254740991),\n manual_out_cents INTEGER NOT NULL CHECK(manual_out_cents BETWEEN 0 AND 9007199254740991),\n expected_cents INTEGER NOT NULL, counted_cents INTEGER NOT NULL CHECK(counted_cents BETWEEN 0 AND 9007199254740991),\n difference_cents INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN ('MATCHED','SHORT','OVER')),\n created_at TEXT NOT NULL, note TEXT NOT NULL, fingerprint TEXT NOT NULL, request_json TEXT NOT NULL,\n CHECK(expected_cents=opening_cents+cash_sales_cents+manual_in_cents-cash_expenses_cents-supply_cents-manual_out_cents),\n CHECK(difference_cents=counted_cents-expected_cents),\n CHECK((difference_cents=0 AND status='MATCHED') OR (difference_cents<0 AND status='SHORT') OR (difference_cents>0 AND status='OVER'))\n) STRICT;\nCREATE INDEX cash_close_date ON cash_closes(business_date);\nCREATE TRIGGER cash_session_one_open BEFORE INSERT ON cash_sessions\nWHEN EXISTS(SELECT 1 FROM cash_sessions s WHERE NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id))\nBEGIN SELECT RAISE(ABORT,'Only one open cash session'); END;\nCREATE TRIGGER cash_session_no_update BEFORE UPDATE ON cash_sessions BEGIN SELECT RAISE(ABORT,'Cash session immutable'); END;\nCREATE TRIGGER cash_session_no_delete BEFORE DELETE ON cash_sessions BEGIN SELECT RAISE(ABORT,'Cash session retained'); END;\nCREATE TRIGGER cash_close_no_update BEFORE UPDATE ON cash_closes BEGIN SELECT RAISE(ABORT,'Cash close immutable'); END;\nCREATE TRIGGER cash_close_no_delete BEFORE DELETE ON cash_closes BEGIN SELECT RAISE(ABORT,'Cash close retained'); END;\nCREATE TABLE cash_events (\n id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES cash_sessions(id),\n kind TEXT NOT NULL CHECK(kind IN ('CASH_SALE_IN','OPERATING_EXPENSE_OUT','INVENTORY_SUPPLY_OUT','MANUAL_CASH_IN','MANUAL_CASH_OUT')),\n amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN -9007199254740991 AND 9007199254740991 AND amount_cents!=0),\n sale_id TEXT UNIQUE REFERENCES order_payments(order_id), expense_revision_id TEXT UNIQUE REFERENCES expense_revisions(id),\n supply_id TEXT UNIQUE REFERENCES inventory_movements(id), reason TEXT NOT NULL, note TEXT NOT NULL,\n created_at TEXT NOT NULL, request_json TEXT NOT NULL,\n CHECK((kind='CASH_SALE_IN' AND sale_id IS NOT NULL AND expense_revision_id IS NULL AND supply_id IS NULL AND amount_cents>0)\n OR (kind='OPERATING_EXPENSE_OUT' AND expense_revision_id IS NOT NULL AND sale_id IS NULL AND supply_id IS NULL)\n OR (kind='INVENTORY_SUPPLY_OUT' AND supply_id IS NOT NULL AND sale_id IS NULL AND expense_revision_id IS NULL AND amount_cents<0)\n OR (kind IN ('MANUAL_CASH_IN','MANUAL_CASH_OUT') AND sale_id IS NULL AND expense_revision_id IS NULL AND supply_id IS NULL AND length(trim(reason))>0\n AND ((kind='MANUAL_CASH_IN' AND amount_cents>0) OR (kind='MANUAL_CASH_OUT' AND amount_cents<0))))\n) STRICT;\nCREATE INDEX cash_events_session ON cash_events(session_id);\nCREATE TRIGGER cash_event_open BEFORE INSERT ON cash_events\nWHEN EXISTS(SELECT 1 FROM cash_closes WHERE session_id=NEW.session_id)\nBEGIN SELECT RAISE(ABORT,'Cash session already closed'); END;\nCREATE TRIGGER cash_event_supply BEFORE INSERT ON cash_events WHEN NEW.kind='INVENTORY_SUPPLY_OUT' AND NOT EXISTS(SELECT 1 FROM inventory_movements WHERE id=NEW.supply_id AND type='SUPPLY')\nBEGIN SELECT RAISE(ABORT,'Cash requires successful supply'); END;\nCREATE TRIGGER cash_event_no_update BEFORE UPDATE ON cash_events BEGIN SELECT RAISE(ABORT,'Cash event immutable'); END;\nCREATE TRIGGER cash_event_no_delete BEFORE DELETE ON cash_events BEGIN SELECT RAISE(ABORT,'Cash event retained'); END;\n-- Automatic sale effect is in the checkout transaction, without changing checkout inputs.\nCREATE TRIGGER cash_sale_event AFTER INSERT ON order_payments WHEN NEW.payment_method='CASH'\nBEGIN\n INSERT INTO cash_sessions SELECT lower(hex(randomblob(16))),NEW.completed_at WHERE NOT EXISTS(SELECT 1 FROM cash_sessions s WHERE NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id));\n INSERT INTO cash_events SELECT 'sale:'||NEW.order_id,s.id,'CASH_SALE_IN',SUM(i.quantity*i.unit_price_cents),NEW.order_id,NULL,NULL,'Shitje CASH','',NEW.completed_at,''\n FROM cash_sessions s,order_items i WHERE i.order_id=NEW.order_id AND NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id)\n GROUP BY s.id HAVING SUM(i.quantity*i.unit_price_cents)>0;\nEND;\nCREATE TRIGGER cash_expense_event AFTER INSERT ON expense_revisions\nWHEN NEW.amount_cents*NEW.paid_from_till!=COALESCE((SELECT amount_cents*paid_from_till FROM expense_revisions WHERE id=NEW.previous_revision_id),0)\nBEGIN\n INSERT INTO cash_sessions SELECT lower(hex(randomblob(16))),NEW.created_at WHERE NOT EXISTS(SELECT 1 FROM cash_sessions s WHERE NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id));\n INSERT INTO cash_events SELECT 'expense:'||NEW.id,s.id,'OPERATING_EXPENSE_OUT',\n COALESCE((SELECT amount_cents*paid_from_till FROM expense_revisions WHERE id=NEW.previous_revision_id),0)-NEW.amount_cents*NEW.paid_from_till,\n NULL,NEW.id,NULL,'Shpenzim / korrigjim','',NEW.created_at,'' FROM cash_sessions s WHERE NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id);\nEND;\n",
+      "sqlSha256": "ec2e6dbff231b0408e2ce6fb5942d98e2779dcd92d8214e636f87d36af773587",
+      "schema": [
+        {
+          "type": "index",
+          "name": "cash_close_date",
+          "tbl_name": "cash_closes",
+          "sql": "CREATE INDEX cash_close_date ON cash_closes(business_date)"
+        },
+        {
+          "type": "index",
+          "name": "cash_events_session",
+          "tbl_name": "cash_events",
+          "sql": "CREATE INDEX cash_events_session ON cash_events(session_id)"
+        },
+        {
+          "type": "index",
+          "name": "completed_orders_by_date",
+          "tbl_name": "orders",
+          "sql": "CREATE INDEX completed_orders_by_date ON orders(closed_at) WHERE status='CLOSED'"
+        },
+        {
+          "type": "index",
+          "name": "expense_original_once",
+          "tbl_name": "expense_revisions",
+          "sql": "CREATE UNIQUE INDEX expense_original_once ON expense_revisions(expense_id) WHERE previous_revision_id IS NULL"
+        },
+        {
+          "type": "index",
+          "name": "expense_revision_date",
+          "tbl_name": "expense_revisions",
+          "sql": "CREATE INDEX expense_revision_date ON expense_revisions(expense_date)"
+        },
+        {
+          "type": "index",
+          "name": "one_open_order_per_table",
+          "tbl_name": "orders",
+          "sql": "CREATE UNIQUE INDEX one_open_order_per_table ON orders(table_id) WHERE status = 'OPEN'"
+        },
+        {
+          "type": "index",
+          "name": "one_sale_movement_per_product_order",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE UNIQUE INDEX one_sale_movement_per_product_order\n  ON inventory_movements(related_order_id, product_id) WHERE type = 'SALE'"
+        },
+        {
+          "type": "index",
+          "name": "order_items_by_order",
+          "tbl_name": "order_items",
+          "sql": "CREATE INDEX order_items_by_order ON order_items(order_id)"
+        },
+        {
+          "type": "index",
+          "name": "receipt_active_sale_job",
+          "tbl_name": "receipt_print_jobs",
+          "sql": "CREATE UNIQUE INDEX receipt_active_sale_job ON receipt_print_jobs(sale_id) WHERE status IN ('PENDING','SUBMITTING')"
+        },
+        {
+          "type": "index",
+          "name": "receipt_original_auto_once",
+          "tbl_name": "receipt_print_jobs",
+          "sql": "CREATE UNIQUE INDEX receipt_original_auto_once ON receipt_print_jobs(sale_id) WHERE job_kind IN ('ORIGINAL_AUTO','ORIGINAL_RETRY')"
+        },
+        {
+          "type": "index",
+          "name": "receipt_pending_queue",
+          "tbl_name": "receipt_print_jobs",
+          "sql": "CREATE INDEX receipt_pending_queue ON receipt_print_jobs(status,queued_at)"
+        },
+        {
+          "type": "index",
+          "name": "stock_loss_date",
+          "tbl_name": "stock_losses",
+          "sql": "CREATE INDEX stock_loss_date ON stock_losses(business_date)"
+        },
+        {
+          "type": "index",
+          "name": "unique_sale_number",
+          "tbl_name": "orders",
+          "sql": "CREATE UNIQUE INDEX unique_sale_number ON orders(sale_number) WHERE sale_number IS NOT NULL"
+        },
+        {
+          "type": "table",
+          "name": "cafe_tables",
+          "tbl_name": "cafe_tables",
+          "sql": "CREATE TABLE cafe_tables (\n  id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE CHECK(code IN ('M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13','SH1','SH2','SH3','SH4','T1','T2','T3','T4','T5','T6','T7','T8','T9','T10')),\n  area TEXT NOT NULL CHECK((area = 'MAIN' AND code IN ('M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13')) OR (area = 'BAR' AND code IN ('SH1','SH2','SH3','SH4')) OR (area = 'TERRACE' AND code IN ('T1','T2','T3','T4','T5','T6','T7','T8','T9','T10'))),\n  status TEXT NOT NULL DEFAULT 'FREE' CHECK(status IN ('FREE','ACTIVE','AWAITING_PAYMENT','RESERVED')),\n  enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)), sort_order INTEGER NOT NULL,\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "cash_closes",
+          "tbl_name": "cash_closes",
+          "sql": "CREATE TABLE cash_closes (\n id TEXT PRIMARY KEY, session_id TEXT NOT NULL UNIQUE REFERENCES cash_sessions(id), business_date TEXT NOT NULL,\n opening_cents INTEGER NOT NULL CHECK(opening_cents BETWEEN 0 AND 9007199254740991),\n cash_sales_cents INTEGER NOT NULL CHECK(cash_sales_cents BETWEEN 0 AND 9007199254740991),\n cash_expenses_cents INTEGER NOT NULL,\n supply_cents INTEGER NOT NULL CHECK(supply_cents BETWEEN 0 AND 9007199254740991),\n manual_in_cents INTEGER NOT NULL CHECK(manual_in_cents BETWEEN 0 AND 9007199254740991),\n manual_out_cents INTEGER NOT NULL CHECK(manual_out_cents BETWEEN 0 AND 9007199254740991),\n expected_cents INTEGER NOT NULL, counted_cents INTEGER NOT NULL CHECK(counted_cents BETWEEN 0 AND 9007199254740991),\n difference_cents INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN ('MATCHED','SHORT','OVER')),\n created_at TEXT NOT NULL, note TEXT NOT NULL, fingerprint TEXT NOT NULL, request_json TEXT NOT NULL,\n CHECK(expected_cents=opening_cents+cash_sales_cents+manual_in_cents-cash_expenses_cents-supply_cents-manual_out_cents),\n CHECK(difference_cents=counted_cents-expected_cents),\n CHECK((difference_cents=0 AND status='MATCHED') OR (difference_cents<0 AND status='SHORT') OR (difference_cents>0 AND status='OVER'))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "cash_events",
+          "tbl_name": "cash_events",
+          "sql": "CREATE TABLE cash_events (\n id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES cash_sessions(id),\n kind TEXT NOT NULL CHECK(kind IN ('CASH_SALE_IN','OPERATING_EXPENSE_OUT','INVENTORY_SUPPLY_OUT','MANUAL_CASH_IN','MANUAL_CASH_OUT')),\n amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN -9007199254740991 AND 9007199254740991 AND amount_cents!=0),\n sale_id TEXT UNIQUE REFERENCES order_payments(order_id), expense_revision_id TEXT UNIQUE REFERENCES expense_revisions(id),\n supply_id TEXT UNIQUE REFERENCES inventory_movements(id), reason TEXT NOT NULL, note TEXT NOT NULL,\n created_at TEXT NOT NULL, request_json TEXT NOT NULL,\n CHECK((kind='CASH_SALE_IN' AND sale_id IS NOT NULL AND expense_revision_id IS NULL AND supply_id IS NULL AND amount_cents>0)\n OR (kind='OPERATING_EXPENSE_OUT' AND expense_revision_id IS NOT NULL AND sale_id IS NULL AND supply_id IS NULL)\n OR (kind='INVENTORY_SUPPLY_OUT' AND supply_id IS NOT NULL AND sale_id IS NULL AND expense_revision_id IS NULL AND amount_cents<0)\n OR (kind IN ('MANUAL_CASH_IN','MANUAL_CASH_OUT') AND sale_id IS NULL AND expense_revision_id IS NULL AND supply_id IS NULL AND length(trim(reason))>0\n AND ((kind='MANUAL_CASH_IN' AND amount_cents>0) OR (kind='MANUAL_CASH_OUT' AND amount_cents<0))))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "cash_sessions",
+          "tbl_name": "cash_sessions",
+          "sql": "CREATE TABLE cash_sessions (\n id TEXT PRIMARY KEY, started_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "categories",
+          "tbl_name": "categories",
+          "sql": "CREATE TABLE categories (\n  id TEXT PRIMARY KEY CHECK(id IN ('KAFE','CAJ','PIJE','UJE','ALKOOL')),\n  name TEXT NOT NULL UNIQUE CHECK(length(trim(name)) > 0), sort_order INTEGER NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "expense_revisions",
+          "tbl_name": "expense_revisions",
+          "sql": "CREATE TABLE expense_revisions (\n id TEXT PRIMARY KEY, expense_id TEXT NOT NULL REFERENCES expenses(id),\n previous_revision_id TEXT UNIQUE REFERENCES expense_revisions(id),\n amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN 0 AND 9007199254740991),\n category TEXT NOT NULL CHECK(category IN ('RENT','SALARIES','ELECTRICITY','WATER','INTERNET','SUPPLIES','MAINTENANCE','TRANSPORT','OTHER')),\n occurred_at TEXT NOT NULL, expense_date TEXT NOT NULL, description TEXT NOT NULL,\n paid_from_till INTEGER CHECK(paid_from_till IN (0,1) OR (paid_from_till IS NULL AND request_json='legacy-original')), note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, request_json TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "expenses",
+          "tbl_name": "expenses",
+          "sql": "CREATE TABLE expenses (\n  id TEXT PRIMARY KEY, amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN 0 AND 9007199254740991),\n  description TEXT NOT NULL CHECK(length(trim(description)) > 0),\n  expense_date TEXT NOT NULL, created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "inventory_balances",
+          "tbl_name": "inventory_balances",
+          "sql": "CREATE TABLE inventory_balances (\n  product_id TEXT PRIMARY KEY REFERENCES products(id), quantity REAL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "inventory_movements",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TABLE inventory_movements (\n  id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id),\n  type TEXT NOT NULL CHECK(type IN ('SUPPLY','SALE','MANUAL_ADJUSTMENT','REVERSAL')),\n  quantity_delta REAL NOT NULL CHECK(quantity_delta != 0),\n  related_order_id TEXT REFERENCES orders(id), note TEXT, created_at TEXT NOT NULL,\n  CHECK(type != 'SALE' OR (related_order_id IS NOT NULL AND quantity_delta < 0))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "order_items",
+          "tbl_name": "order_items",
+          "sql": "CREATE TABLE order_items (\n  id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id),\n  product_id TEXT NOT NULL REFERENCES products(id),\n  product_name_snapshot TEXT NOT NULL CHECK(length(trim(product_name_snapshot)) > 0),\n  quantity INTEGER NOT NULL CHECK(quantity > 0),\n  unit_price_cents INTEGER NOT NULL CHECK(unit_price_cents BETWEEN 0 AND 9007199254740991),\n  unit_cost_cents INTEGER CHECK(unit_cost_cents BETWEEN 0 AND 9007199254740991), created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "order_payments",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TABLE order_payments (\n  order_id TEXT PRIMARY KEY REFERENCES orders(id),\n  payment_method TEXT NOT NULL CHECK(payment_method IN ('CASH','CARD')),\n  completed_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "orders",
+          "tbl_name": "orders",
+          "sql": "CREATE TABLE orders (\n  id TEXT PRIMARY KEY, table_id TEXT NOT NULL REFERENCES cafe_tables(id),\n  status TEXT NOT NULL CHECK(status IN ('OPEN','CLOSED','CANCELLED')),\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT, sale_number INTEGER CHECK(sale_number BETWEEN 1 AND 9007199254740991),\n  CHECK((status = 'CLOSED' AND closed_at IS NOT NULL) OR (status != 'CLOSED' AND closed_at IS NULL))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "products",
+          "tbl_name": "products",
+          "sql": "CREATE TABLE products (\n  id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK(length(trim(name)) > 0),\n  category_id TEXT NOT NULL REFERENCES categories(id),\n  selling_price_cents INTEGER CHECK(selling_price_cents BETWEEN 0 AND 9007199254740991),\n  purchase_cost_cents INTEGER CHECK(purchase_cost_cents BETWEEN 0 AND 9007199254740991),\n  track_inventory INTEGER CHECK(track_inventory IN (0,1)),\n  low_stock_threshold REAL CHECK(low_stock_threshold >= 0),\n  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "receipt_documents",
+          "tbl_name": "receipt_documents",
+          "sql": "CREATE TABLE receipt_documents (\n id TEXT PRIMARY KEY, sale_id TEXT NOT NULL UNIQUE REFERENCES orders(id), schema_version INTEGER NOT NULL CHECK(schema_version=1),\n receipt_kind TEXT NOT NULL CHECK(receipt_kind='NON_FISCAL'), payload_json TEXT NOT NULL, payload_hash TEXT NOT NULL,\n generated_from_legacy INTEGER NOT NULL CHECK(generated_from_legacy IN (0,1)), created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "receipt_generation_errors",
+          "tbl_name": "receipt_generation_errors",
+          "sql": "CREATE TABLE receipt_generation_errors (sale_id TEXT PRIMARY KEY REFERENCES orders(id), code TEXT NOT NULL, created_at TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "receipt_print_attempts",
+          "tbl_name": "receipt_print_attempts",
+          "sql": "CREATE TABLE receipt_print_attempts (\n id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES receipt_print_jobs(id), attempt_number INTEGER NOT NULL,\n started_at TEXT NOT NULL, finished_at TEXT, outcome TEXT NOT NULL CHECK(outcome IN ('SUBMITTING','SUBMITTED','FAILED','UNKNOWN')),\n error_code TEXT, UNIQUE(job_id,attempt_number)\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "receipt_print_jobs",
+          "tbl_name": "receipt_print_jobs",
+          "sql": "CREATE TABLE receipt_print_jobs (\n id TEXT PRIMARY KEY, receipt_document_id TEXT REFERENCES receipt_documents(id), sale_id TEXT REFERENCES orders(id),\n job_kind TEXT NOT NULL CHECK(job_kind IN ('ORIGINAL_AUTO','ORIGINAL_RETRY','COPY','TEST')), reason TEXT NOT NULL,\n printer_device_name TEXT NOT NULL CHECK(length(printer_device_name)>0), printer_display_name TEXT NOT NULL,\n status TEXT NOT NULL CHECK(status IN ('PENDING','SUBMITTING','SUBMITTED','FAILED','UNKNOWN','CANCELLED')),\n test_payload_json TEXT, created_at TEXT NOT NULL, queued_at TEXT NOT NULL, started_at TEXT, submitted_at TEXT, finished_at TEXT,\n last_error_code TEXT, attempt_count INTEGER NOT NULL DEFAULT 0 CHECK(attempt_count>=0),\n CHECK((job_kind='TEST' AND sale_id IS NULL AND receipt_document_id IS NULL AND test_payload_json IS NOT NULL)\n OR (job_kind!='TEST' AND sale_id IS NOT NULL AND receipt_document_id IS NOT NULL AND test_payload_json IS NULL))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "schema_migrations",
+          "tbl_name": "schema_migrations",
+          "sql": "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "settings",
+          "tbl_name": "settings",
+          "sql": "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "stock_losses",
+          "tbl_name": "stock_losses",
+          "sql": "CREATE TABLE stock_losses (\n id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id), product_name_snapshot TEXT NOT NULL,\n quantity REAL NOT NULL CHECK(quantity>0 AND quantity<=9007199254740991), reason TEXT NOT NULL CHECK(reason IN ('DAMAGED','EXPIRED','WASTE','MISSING','OTHER')),\n note TEXT NOT NULL, unit_cost_cents INTEGER CHECK(unit_cost_cents BETWEEN 0 AND 9007199254740991),\n total_cost_cents INTEGER CHECK(total_cost_cents BETWEEN 0 AND 9007199254740991),\n movement_id TEXT NOT NULL UNIQUE REFERENCES inventory_movements(id), occurred_at TEXT NOT NULL, business_date TEXT NOT NULL, request_json TEXT NOT NULL,\n CHECK((unit_cost_cents IS NULL AND total_cost_cents IS NULL) OR (unit_cost_cents IS NOT NULL AND total_cost_cents IS NOT NULL))\n) STRICT"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_close_no_delete",
+          "tbl_name": "cash_closes",
+          "sql": "CREATE TRIGGER cash_close_no_delete BEFORE DELETE ON cash_closes BEGIN SELECT RAISE(ABORT,'Cash close retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_close_no_update",
+          "tbl_name": "cash_closes",
+          "sql": "CREATE TRIGGER cash_close_no_update BEFORE UPDATE ON cash_closes BEGIN SELECT RAISE(ABORT,'Cash close immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_event_no_delete",
+          "tbl_name": "cash_events",
+          "sql": "CREATE TRIGGER cash_event_no_delete BEFORE DELETE ON cash_events BEGIN SELECT RAISE(ABORT,'Cash event retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_event_no_update",
+          "tbl_name": "cash_events",
+          "sql": "CREATE TRIGGER cash_event_no_update BEFORE UPDATE ON cash_events BEGIN SELECT RAISE(ABORT,'Cash event immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_event_open",
+          "tbl_name": "cash_events",
+          "sql": "CREATE TRIGGER cash_event_open BEFORE INSERT ON cash_events\nWHEN EXISTS(SELECT 1 FROM cash_closes WHERE session_id=NEW.session_id)\nBEGIN SELECT RAISE(ABORT,'Cash session already closed'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_event_supply",
+          "tbl_name": "cash_events",
+          "sql": "CREATE TRIGGER cash_event_supply BEFORE INSERT ON cash_events WHEN NEW.kind='INVENTORY_SUPPLY_OUT' AND NOT EXISTS(SELECT 1 FROM inventory_movements WHERE id=NEW.supply_id AND type='SUPPLY')\nBEGIN SELECT RAISE(ABORT,'Cash requires successful supply'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_expense_event",
+          "tbl_name": "expense_revisions",
+          "sql": "CREATE TRIGGER cash_expense_event AFTER INSERT ON expense_revisions\nWHEN NEW.amount_cents*NEW.paid_from_till!=COALESCE((SELECT amount_cents*paid_from_till FROM expense_revisions WHERE id=NEW.previous_revision_id),0)\nBEGIN\n INSERT INTO cash_sessions SELECT lower(hex(randomblob(16))),NEW.created_at WHERE NOT EXISTS(SELECT 1 FROM cash_sessions s WHERE NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id));\n INSERT INTO cash_events SELECT 'expense:'||NEW.id,s.id,'OPERATING_EXPENSE_OUT',\n COALESCE((SELECT amount_cents*paid_from_till FROM expense_revisions WHERE id=NEW.previous_revision_id),0)-NEW.amount_cents*NEW.paid_from_till,\n NULL,NEW.id,NULL,'Shpenzim / korrigjim','',NEW.created_at,'' FROM cash_sessions s WHERE NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id);\nEND"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_sale_event",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER cash_sale_event AFTER INSERT ON order_payments WHEN NEW.payment_method='CASH'\nBEGIN\n INSERT INTO cash_sessions SELECT lower(hex(randomblob(16))),NEW.completed_at WHERE NOT EXISTS(SELECT 1 FROM cash_sessions s WHERE NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id));\n INSERT INTO cash_events SELECT 'sale:'||NEW.order_id,s.id,'CASH_SALE_IN',SUM(i.quantity*i.unit_price_cents),NEW.order_id,NULL,NULL,'Shitje CASH','',NEW.completed_at,''\n FROM cash_sessions s,order_items i WHERE i.order_id=NEW.order_id AND NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id)\n GROUP BY s.id HAVING SUM(i.quantity*i.unit_price_cents)>0;\nEND"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_session_no_delete",
+          "tbl_name": "cash_sessions",
+          "sql": "CREATE TRIGGER cash_session_no_delete BEFORE DELETE ON cash_sessions BEGIN SELECT RAISE(ABORT,'Cash session retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_session_no_update",
+          "tbl_name": "cash_sessions",
+          "sql": "CREATE TRIGGER cash_session_no_update BEFORE UPDATE ON cash_sessions BEGIN SELECT RAISE(ABORT,'Cash session immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_session_one_open",
+          "tbl_name": "cash_sessions",
+          "sql": "CREATE TRIGGER cash_session_one_open BEFORE INSERT ON cash_sessions\nWHEN EXISTS(SELECT 1 FROM cash_sessions s WHERE NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id))\nBEGIN SELECT RAISE(ABORT,'Only one open cash session'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "closed_order_no_delete",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER closed_order_no_delete BEFORE DELETE ON orders WHEN OLD.status = 'CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "closed_order_no_update",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER closed_order_no_update BEFORE UPDATE ON orders WHEN OLD.status='CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "expense_no_delete",
+          "tbl_name": "expenses",
+          "sql": "CREATE TRIGGER expense_no_delete BEFORE DELETE ON expenses BEGIN SELECT RAISE(ABORT,'Expense history retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "expense_no_update",
+          "tbl_name": "expenses",
+          "sql": "CREATE TRIGGER expense_no_update BEFORE UPDATE ON expenses BEGIN SELECT RAISE(ABORT,'Expense history immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "expense_revision_chain",
+          "tbl_name": "expense_revisions",
+          "sql": "CREATE TRIGGER expense_revision_chain BEFORE INSERT ON expense_revisions\nWHEN NEW.previous_revision_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM expense_revisions WHERE id=NEW.previous_revision_id AND expense_id=NEW.expense_id)\nBEGIN SELECT RAISE(ABORT,'Expense revision requires its own original'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "expense_revision_no_delete",
+          "tbl_name": "expense_revisions",
+          "sql": "CREATE TRIGGER expense_revision_no_delete BEFORE DELETE ON expense_revisions BEGIN SELECT RAISE(ABORT,'Expense revision retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "expense_revision_no_update",
+          "tbl_name": "expense_revisions",
+          "sql": "CREATE TRIGGER expense_revision_no_update BEFORE UPDATE ON expense_revisions BEGIN SELECT RAISE(ABORT,'Expense revision immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "movement_no_delete",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TRIGGER movement_no_delete BEFORE DELETE ON inventory_movements\nBEGIN SELECT RAISE(ABORT, 'Inventory audit is append-only'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "movement_no_update",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TRIGGER movement_no_update BEFORE UPDATE ON inventory_movements\nBEGIN SELECT RAISE(ABORT, 'Inventory audit is append-only'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_delete_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_delete_open BEFORE DELETE ON order_items\nWHEN (SELECT status FROM orders WHERE id = OLD.order_id) != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Historical items are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_insert_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_insert_open BEFORE INSERT ON order_items\nWHEN COALESCE((SELECT status FROM orders WHERE id = NEW.order_id), '') != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Items require an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_update_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_update_open BEFORE UPDATE ON order_items\nWHEN COALESCE((SELECT status FROM orders WHERE id = OLD.order_id), '') != 'OPEN'\n  OR COALESCE((SELECT status FROM orders WHERE id = NEW.order_id), '') != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Items require an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_no_delete",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_no_delete BEFORE DELETE ON order_payments\nBEGIN SELECT RAISE(ABORT, 'Payment is immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_no_update",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_no_update BEFORE UPDATE ON order_payments\nBEGIN SELECT RAISE(ABORT, 'Payment is immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_open_order",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_open_order BEFORE INSERT ON order_payments\nWHEN (SELECT status FROM orders WHERE id=NEW.order_id) != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Payment requires an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_attempt_finished",
+          "tbl_name": "receipt_print_attempts",
+          "sql": "CREATE TRIGGER receipt_attempt_finished BEFORE UPDATE ON receipt_print_attempts WHEN OLD.outcome!='SUBMITTING' BEGIN SELECT RAISE(ABORT,'Print audit immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_attempt_no_delete",
+          "tbl_name": "receipt_print_attempts",
+          "sql": "CREATE TRIGGER receipt_attempt_no_delete BEFORE DELETE ON receipt_print_attempts BEGIN SELECT RAISE(ABORT,'Print audit retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_document_closed",
+          "tbl_name": "receipt_documents",
+          "sql": "CREATE TRIGGER receipt_document_closed BEFORE INSERT ON receipt_documents\nWHEN COALESCE((SELECT status FROM orders WHERE id=NEW.sale_id),'')!='CLOSED'\nBEGIN SELECT RAISE(ABORT,'Receipt requires a closed sale'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_document_no_delete",
+          "tbl_name": "receipt_documents",
+          "sql": "CREATE TRIGGER receipt_document_no_delete BEFORE DELETE ON receipt_documents BEGIN SELECT RAISE(ABORT,'Receipt immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_document_no_update",
+          "tbl_name": "receipt_documents",
+          "sql": "CREATE TRIGGER receipt_document_no_update BEFORE UPDATE ON receipt_documents BEGIN SELECT RAISE(ABORT,'Receipt immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "sale_number_on_completion",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER sale_number_on_completion BEFORE UPDATE ON orders\nWHEN (NEW.status='CLOSED' AND NEW.sale_number IS NULL)\n  OR (NEW.status!='CLOSED' AND NEW.sale_number IS NOT NULL)\nBEGIN SELECT RAISE(ABORT, 'Sale number requires completion'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "sale_number_on_insert",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER sale_number_on_insert BEFORE INSERT ON orders\nWHEN (NEW.status='CLOSED' AND NEW.sale_number IS NULL)\n  OR (NEW.status!='CLOSED' AND NEW.sale_number IS NOT NULL)\nBEGIN SELECT RAISE(ABORT, 'Sale number requires completion'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "stock_loss_movement",
+          "tbl_name": "stock_losses",
+          "sql": "CREATE TRIGGER stock_loss_movement BEFORE INSERT ON stock_losses\nWHEN NOT EXISTS(SELECT 1 FROM inventory_movements WHERE id=NEW.movement_id AND product_id=NEW.product_id AND type='MANUAL_ADJUSTMENT' AND quantity_delta=-NEW.quantity AND related_order_id IS NULL)\nBEGIN SELECT RAISE(ABORT,'Loss requires matching stock movement'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "stock_loss_no_delete",
+          "tbl_name": "stock_losses",
+          "sql": "CREATE TRIGGER stock_loss_no_delete BEFORE DELETE ON stock_losses BEGIN SELECT RAISE(ABORT,'Stock loss retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "stock_loss_no_update",
+          "tbl_name": "stock_losses",
+          "sql": "CREATE TRIGGER stock_loss_no_update BEFORE UPDATE ON stock_losses BEGIN SELECT RAISE(ABORT,'Stock loss immutable'); END"
+        }
+      ],
+      "userVersion": 0
+    },
+    {
+      "version": 6,
+      "sql": "\nCREATE TABLE table_reservations (\n id TEXT PRIMARY KEY, table_id TEXT NOT NULL REFERENCES cafe_tables(id),\n customer_name TEXT NOT NULL CHECK(length(trim(customer_name)) BETWEEN 1 AND 100),\n phone TEXT NOT NULL CHECK(length(phone)<=40), starts_at TEXT NOT NULL,\n guests INTEGER NOT NULL CHECK(guests BETWEEN 1 AND 30), note TEXT NOT NULL CHECK(length(note)<=500),\n status TEXT NOT NULL CHECK(status IN ('BOOKED','ARRIVED','CANCELLED')),\n created_at TEXT NOT NULL, resolved_at TEXT,\n CHECK((status='BOOKED' AND resolved_at IS NULL) OR (status!='BOOKED' AND resolved_at IS NOT NULL))\n) STRICT;\nCREATE UNIQUE INDEX table_one_booked_reservation ON table_reservations(table_id) WHERE status='BOOKED';\nCREATE TRIGGER reservation_free_table BEFORE INSERT ON table_reservations\nWHEN NOT EXISTS(SELECT 1 FROM cafe_tables WHERE id=NEW.table_id AND enabled=1 AND status='FREE')\n OR EXISTS(SELECT 1 FROM orders WHERE table_id=NEW.table_id AND status='OPEN')\nBEGIN SELECT RAISE(ABORT,'Reservation requires a free table'); END;\nCREATE TRIGGER reservation_keep_history BEFORE DELETE ON table_reservations\nBEGIN SELECT RAISE(ABORT,'Reservation history retained'); END;\nCREATE TRIGGER reservation_resolve_only BEFORE UPDATE ON table_reservations\nWHEN OLD.status!='BOOKED' OR NEW.status NOT IN ('ARRIVED','CANCELLED')\n OR NEW.id!=OLD.id OR NEW.table_id!=OLD.table_id OR NEW.customer_name!=OLD.customer_name\n OR NEW.phone!=OLD.phone OR NEW.starts_at!=OLD.starts_at OR NEW.guests!=OLD.guests\n OR NEW.note!=OLD.note OR NEW.created_at!=OLD.created_at\nBEGIN SELECT RAISE(ABORT,'Reservation details immutable'); END;\n",
+      "sqlSha256": "e686803e9b90b45acedb542c63bc4ee72c76c49f5b207901bab1a52b1173d159",
+      "schema": [
+        {
+          "type": "index",
+          "name": "cash_close_date",
+          "tbl_name": "cash_closes",
+          "sql": "CREATE INDEX cash_close_date ON cash_closes(business_date)"
+        },
+        {
+          "type": "index",
+          "name": "cash_events_session",
+          "tbl_name": "cash_events",
+          "sql": "CREATE INDEX cash_events_session ON cash_events(session_id)"
+        },
+        {
+          "type": "index",
+          "name": "completed_orders_by_date",
+          "tbl_name": "orders",
+          "sql": "CREATE INDEX completed_orders_by_date ON orders(closed_at) WHERE status='CLOSED'"
+        },
+        {
+          "type": "index",
+          "name": "expense_original_once",
+          "tbl_name": "expense_revisions",
+          "sql": "CREATE UNIQUE INDEX expense_original_once ON expense_revisions(expense_id) WHERE previous_revision_id IS NULL"
+        },
+        {
+          "type": "index",
+          "name": "expense_revision_date",
+          "tbl_name": "expense_revisions",
+          "sql": "CREATE INDEX expense_revision_date ON expense_revisions(expense_date)"
+        },
+        {
+          "type": "index",
+          "name": "one_open_order_per_table",
+          "tbl_name": "orders",
+          "sql": "CREATE UNIQUE INDEX one_open_order_per_table ON orders(table_id) WHERE status = 'OPEN'"
+        },
+        {
+          "type": "index",
+          "name": "one_sale_movement_per_product_order",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE UNIQUE INDEX one_sale_movement_per_product_order\n  ON inventory_movements(related_order_id, product_id) WHERE type = 'SALE'"
+        },
+        {
+          "type": "index",
+          "name": "order_items_by_order",
+          "tbl_name": "order_items",
+          "sql": "CREATE INDEX order_items_by_order ON order_items(order_id)"
+        },
+        {
+          "type": "index",
+          "name": "receipt_active_sale_job",
+          "tbl_name": "receipt_print_jobs",
+          "sql": "CREATE UNIQUE INDEX receipt_active_sale_job ON receipt_print_jobs(sale_id) WHERE status IN ('PENDING','SUBMITTING')"
+        },
+        {
+          "type": "index",
+          "name": "receipt_original_auto_once",
+          "tbl_name": "receipt_print_jobs",
+          "sql": "CREATE UNIQUE INDEX receipt_original_auto_once ON receipt_print_jobs(sale_id) WHERE job_kind IN ('ORIGINAL_AUTO','ORIGINAL_RETRY')"
+        },
+        {
+          "type": "index",
+          "name": "receipt_pending_queue",
+          "tbl_name": "receipt_print_jobs",
+          "sql": "CREATE INDEX receipt_pending_queue ON receipt_print_jobs(status,queued_at)"
+        },
+        {
+          "type": "index",
+          "name": "stock_loss_date",
+          "tbl_name": "stock_losses",
+          "sql": "CREATE INDEX stock_loss_date ON stock_losses(business_date)"
+        },
+        {
+          "type": "index",
+          "name": "table_one_booked_reservation",
+          "tbl_name": "table_reservations",
+          "sql": "CREATE UNIQUE INDEX table_one_booked_reservation ON table_reservations(table_id) WHERE status='BOOKED'"
+        },
+        {
+          "type": "index",
+          "name": "unique_sale_number",
+          "tbl_name": "orders",
+          "sql": "CREATE UNIQUE INDEX unique_sale_number ON orders(sale_number) WHERE sale_number IS NOT NULL"
+        },
+        {
+          "type": "table",
+          "name": "cafe_tables",
+          "tbl_name": "cafe_tables",
+          "sql": "CREATE TABLE cafe_tables (\n  id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE CHECK(code IN ('M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13','SH1','SH2','SH3','SH4','T1','T2','T3','T4','T5','T6','T7','T8','T9','T10')),\n  area TEXT NOT NULL CHECK((area = 'MAIN' AND code IN ('M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13')) OR (area = 'BAR' AND code IN ('SH1','SH2','SH3','SH4')) OR (area = 'TERRACE' AND code IN ('T1','T2','T3','T4','T5','T6','T7','T8','T9','T10'))),\n  status TEXT NOT NULL DEFAULT 'FREE' CHECK(status IN ('FREE','ACTIVE','AWAITING_PAYMENT','RESERVED')),\n  enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)), sort_order INTEGER NOT NULL,\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "cash_closes",
+          "tbl_name": "cash_closes",
+          "sql": "CREATE TABLE cash_closes (\n id TEXT PRIMARY KEY, session_id TEXT NOT NULL UNIQUE REFERENCES cash_sessions(id), business_date TEXT NOT NULL,\n opening_cents INTEGER NOT NULL CHECK(opening_cents BETWEEN 0 AND 9007199254740991),\n cash_sales_cents INTEGER NOT NULL CHECK(cash_sales_cents BETWEEN 0 AND 9007199254740991),\n cash_expenses_cents INTEGER NOT NULL,\n supply_cents INTEGER NOT NULL CHECK(supply_cents BETWEEN 0 AND 9007199254740991),\n manual_in_cents INTEGER NOT NULL CHECK(manual_in_cents BETWEEN 0 AND 9007199254740991),\n manual_out_cents INTEGER NOT NULL CHECK(manual_out_cents BETWEEN 0 AND 9007199254740991),\n expected_cents INTEGER NOT NULL, counted_cents INTEGER NOT NULL CHECK(counted_cents BETWEEN 0 AND 9007199254740991),\n difference_cents INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN ('MATCHED','SHORT','OVER')),\n created_at TEXT NOT NULL, note TEXT NOT NULL, fingerprint TEXT NOT NULL, request_json TEXT NOT NULL,\n CHECK(expected_cents=opening_cents+cash_sales_cents+manual_in_cents-cash_expenses_cents-supply_cents-manual_out_cents),\n CHECK(difference_cents=counted_cents-expected_cents),\n CHECK((difference_cents=0 AND status='MATCHED') OR (difference_cents<0 AND status='SHORT') OR (difference_cents>0 AND status='OVER'))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "cash_events",
+          "tbl_name": "cash_events",
+          "sql": "CREATE TABLE cash_events (\n id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES cash_sessions(id),\n kind TEXT NOT NULL CHECK(kind IN ('CASH_SALE_IN','OPERATING_EXPENSE_OUT','INVENTORY_SUPPLY_OUT','MANUAL_CASH_IN','MANUAL_CASH_OUT')),\n amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN -9007199254740991 AND 9007199254740991 AND amount_cents!=0),\n sale_id TEXT UNIQUE REFERENCES order_payments(order_id), expense_revision_id TEXT UNIQUE REFERENCES expense_revisions(id),\n supply_id TEXT UNIQUE REFERENCES inventory_movements(id), reason TEXT NOT NULL, note TEXT NOT NULL,\n created_at TEXT NOT NULL, request_json TEXT NOT NULL,\n CHECK((kind='CASH_SALE_IN' AND sale_id IS NOT NULL AND expense_revision_id IS NULL AND supply_id IS NULL AND amount_cents>0)\n OR (kind='OPERATING_EXPENSE_OUT' AND expense_revision_id IS NOT NULL AND sale_id IS NULL AND supply_id IS NULL)\n OR (kind='INVENTORY_SUPPLY_OUT' AND supply_id IS NOT NULL AND sale_id IS NULL AND expense_revision_id IS NULL AND amount_cents<0)\n OR (kind IN ('MANUAL_CASH_IN','MANUAL_CASH_OUT') AND sale_id IS NULL AND expense_revision_id IS NULL AND supply_id IS NULL AND length(trim(reason))>0\n AND ((kind='MANUAL_CASH_IN' AND amount_cents>0) OR (kind='MANUAL_CASH_OUT' AND amount_cents<0))))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "cash_sessions",
+          "tbl_name": "cash_sessions",
+          "sql": "CREATE TABLE cash_sessions (\n id TEXT PRIMARY KEY, started_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "categories",
+          "tbl_name": "categories",
+          "sql": "CREATE TABLE categories (\n  id TEXT PRIMARY KEY CHECK(id IN ('KAFE','CAJ','PIJE','UJE','ALKOOL')),\n  name TEXT NOT NULL UNIQUE CHECK(length(trim(name)) > 0), sort_order INTEGER NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "expense_revisions",
+          "tbl_name": "expense_revisions",
+          "sql": "CREATE TABLE expense_revisions (\n id TEXT PRIMARY KEY, expense_id TEXT NOT NULL REFERENCES expenses(id),\n previous_revision_id TEXT UNIQUE REFERENCES expense_revisions(id),\n amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN 0 AND 9007199254740991),\n category TEXT NOT NULL CHECK(category IN ('RENT','SALARIES','ELECTRICITY','WATER','INTERNET','SUPPLIES','MAINTENANCE','TRANSPORT','OTHER')),\n occurred_at TEXT NOT NULL, expense_date TEXT NOT NULL, description TEXT NOT NULL,\n paid_from_till INTEGER CHECK(paid_from_till IN (0,1) OR (paid_from_till IS NULL AND request_json='legacy-original')), note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, request_json TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "expenses",
+          "tbl_name": "expenses",
+          "sql": "CREATE TABLE expenses (\n  id TEXT PRIMARY KEY, amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN 0 AND 9007199254740991),\n  description TEXT NOT NULL CHECK(length(trim(description)) > 0),\n  expense_date TEXT NOT NULL, created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "inventory_balances",
+          "tbl_name": "inventory_balances",
+          "sql": "CREATE TABLE inventory_balances (\n  product_id TEXT PRIMARY KEY REFERENCES products(id), quantity REAL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "inventory_movements",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TABLE inventory_movements (\n  id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id),\n  type TEXT NOT NULL CHECK(type IN ('SUPPLY','SALE','MANUAL_ADJUSTMENT','REVERSAL')),\n  quantity_delta REAL NOT NULL CHECK(quantity_delta != 0),\n  related_order_id TEXT REFERENCES orders(id), note TEXT, created_at TEXT NOT NULL,\n  CHECK(type != 'SALE' OR (related_order_id IS NOT NULL AND quantity_delta < 0))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "order_items",
+          "tbl_name": "order_items",
+          "sql": "CREATE TABLE order_items (\n  id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id),\n  product_id TEXT NOT NULL REFERENCES products(id),\n  product_name_snapshot TEXT NOT NULL CHECK(length(trim(product_name_snapshot)) > 0),\n  quantity INTEGER NOT NULL CHECK(quantity > 0),\n  unit_price_cents INTEGER NOT NULL CHECK(unit_price_cents BETWEEN 0 AND 9007199254740991),\n  unit_cost_cents INTEGER CHECK(unit_cost_cents BETWEEN 0 AND 9007199254740991), created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "order_payments",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TABLE order_payments (\n  order_id TEXT PRIMARY KEY REFERENCES orders(id),\n  payment_method TEXT NOT NULL CHECK(payment_method IN ('CASH','CARD')),\n  completed_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "orders",
+          "tbl_name": "orders",
+          "sql": "CREATE TABLE orders (\n  id TEXT PRIMARY KEY, table_id TEXT NOT NULL REFERENCES cafe_tables(id),\n  status TEXT NOT NULL CHECK(status IN ('OPEN','CLOSED','CANCELLED')),\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT, sale_number INTEGER CHECK(sale_number BETWEEN 1 AND 9007199254740991),\n  CHECK((status = 'CLOSED' AND closed_at IS NOT NULL) OR (status != 'CLOSED' AND closed_at IS NULL))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "products",
+          "tbl_name": "products",
+          "sql": "CREATE TABLE products (\n  id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK(length(trim(name)) > 0),\n  category_id TEXT NOT NULL REFERENCES categories(id),\n  selling_price_cents INTEGER CHECK(selling_price_cents BETWEEN 0 AND 9007199254740991),\n  purchase_cost_cents INTEGER CHECK(purchase_cost_cents BETWEEN 0 AND 9007199254740991),\n  track_inventory INTEGER CHECK(track_inventory IN (0,1)),\n  low_stock_threshold REAL CHECK(low_stock_threshold >= 0),\n  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "receipt_documents",
+          "tbl_name": "receipt_documents",
+          "sql": "CREATE TABLE receipt_documents (\n id TEXT PRIMARY KEY, sale_id TEXT NOT NULL UNIQUE REFERENCES orders(id), schema_version INTEGER NOT NULL CHECK(schema_version=1),\n receipt_kind TEXT NOT NULL CHECK(receipt_kind='NON_FISCAL'), payload_json TEXT NOT NULL, payload_hash TEXT NOT NULL,\n generated_from_legacy INTEGER NOT NULL CHECK(generated_from_legacy IN (0,1)), created_at TEXT NOT NULL\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "receipt_generation_errors",
+          "tbl_name": "receipt_generation_errors",
+          "sql": "CREATE TABLE receipt_generation_errors (sale_id TEXT PRIMARY KEY REFERENCES orders(id), code TEXT NOT NULL, created_at TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "receipt_print_attempts",
+          "tbl_name": "receipt_print_attempts",
+          "sql": "CREATE TABLE receipt_print_attempts (\n id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES receipt_print_jobs(id), attempt_number INTEGER NOT NULL,\n started_at TEXT NOT NULL, finished_at TEXT, outcome TEXT NOT NULL CHECK(outcome IN ('SUBMITTING','SUBMITTED','FAILED','UNKNOWN')),\n error_code TEXT, UNIQUE(job_id,attempt_number)\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "receipt_print_jobs",
+          "tbl_name": "receipt_print_jobs",
+          "sql": "CREATE TABLE receipt_print_jobs (\n id TEXT PRIMARY KEY, receipt_document_id TEXT REFERENCES receipt_documents(id), sale_id TEXT REFERENCES orders(id),\n job_kind TEXT NOT NULL CHECK(job_kind IN ('ORIGINAL_AUTO','ORIGINAL_RETRY','COPY','TEST')), reason TEXT NOT NULL,\n printer_device_name TEXT NOT NULL CHECK(length(printer_device_name)>0), printer_display_name TEXT NOT NULL,\n status TEXT NOT NULL CHECK(status IN ('PENDING','SUBMITTING','SUBMITTED','FAILED','UNKNOWN','CANCELLED')),\n test_payload_json TEXT, created_at TEXT NOT NULL, queued_at TEXT NOT NULL, started_at TEXT, submitted_at TEXT, finished_at TEXT,\n last_error_code TEXT, attempt_count INTEGER NOT NULL DEFAULT 0 CHECK(attempt_count>=0),\n CHECK((job_kind='TEST' AND sale_id IS NULL AND receipt_document_id IS NULL AND test_payload_json IS NOT NULL)\n OR (job_kind!='TEST' AND sale_id IS NOT NULL AND receipt_document_id IS NOT NULL AND test_payload_json IS NULL))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "schema_migrations",
+          "tbl_name": "schema_migrations",
+          "sql": "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "settings",
+          "tbl_name": "settings",
+          "sql": "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "stock_losses",
+          "tbl_name": "stock_losses",
+          "sql": "CREATE TABLE stock_losses (\n id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id), product_name_snapshot TEXT NOT NULL,\n quantity REAL NOT NULL CHECK(quantity>0 AND quantity<=9007199254740991), reason TEXT NOT NULL CHECK(reason IN ('DAMAGED','EXPIRED','WASTE','MISSING','OTHER')),\n note TEXT NOT NULL, unit_cost_cents INTEGER CHECK(unit_cost_cents BETWEEN 0 AND 9007199254740991),\n total_cost_cents INTEGER CHECK(total_cost_cents BETWEEN 0 AND 9007199254740991),\n movement_id TEXT NOT NULL UNIQUE REFERENCES inventory_movements(id), occurred_at TEXT NOT NULL, business_date TEXT NOT NULL, request_json TEXT NOT NULL,\n CHECK((unit_cost_cents IS NULL AND total_cost_cents IS NULL) OR (unit_cost_cents IS NOT NULL AND total_cost_cents IS NOT NULL))\n) STRICT"
+        },
+        {
+          "type": "table",
+          "name": "table_reservations",
+          "tbl_name": "table_reservations",
+          "sql": "CREATE TABLE table_reservations (\n id TEXT PRIMARY KEY, table_id TEXT NOT NULL REFERENCES cafe_tables(id),\n customer_name TEXT NOT NULL CHECK(length(trim(customer_name)) BETWEEN 1 AND 100),\n phone TEXT NOT NULL CHECK(length(phone)<=40), starts_at TEXT NOT NULL,\n guests INTEGER NOT NULL CHECK(guests BETWEEN 1 AND 30), note TEXT NOT NULL CHECK(length(note)<=500),\n status TEXT NOT NULL CHECK(status IN ('BOOKED','ARRIVED','CANCELLED')),\n created_at TEXT NOT NULL, resolved_at TEXT,\n CHECK((status='BOOKED' AND resolved_at IS NULL) OR (status!='BOOKED' AND resolved_at IS NOT NULL))\n) STRICT"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_close_no_delete",
+          "tbl_name": "cash_closes",
+          "sql": "CREATE TRIGGER cash_close_no_delete BEFORE DELETE ON cash_closes BEGIN SELECT RAISE(ABORT,'Cash close retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_close_no_update",
+          "tbl_name": "cash_closes",
+          "sql": "CREATE TRIGGER cash_close_no_update BEFORE UPDATE ON cash_closes BEGIN SELECT RAISE(ABORT,'Cash close immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_event_no_delete",
+          "tbl_name": "cash_events",
+          "sql": "CREATE TRIGGER cash_event_no_delete BEFORE DELETE ON cash_events BEGIN SELECT RAISE(ABORT,'Cash event retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_event_no_update",
+          "tbl_name": "cash_events",
+          "sql": "CREATE TRIGGER cash_event_no_update BEFORE UPDATE ON cash_events BEGIN SELECT RAISE(ABORT,'Cash event immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_event_open",
+          "tbl_name": "cash_events",
+          "sql": "CREATE TRIGGER cash_event_open BEFORE INSERT ON cash_events\nWHEN EXISTS(SELECT 1 FROM cash_closes WHERE session_id=NEW.session_id)\nBEGIN SELECT RAISE(ABORT,'Cash session already closed'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_event_supply",
+          "tbl_name": "cash_events",
+          "sql": "CREATE TRIGGER cash_event_supply BEFORE INSERT ON cash_events WHEN NEW.kind='INVENTORY_SUPPLY_OUT' AND NOT EXISTS(SELECT 1 FROM inventory_movements WHERE id=NEW.supply_id AND type='SUPPLY')\nBEGIN SELECT RAISE(ABORT,'Cash requires successful supply'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_expense_event",
+          "tbl_name": "expense_revisions",
+          "sql": "CREATE TRIGGER cash_expense_event AFTER INSERT ON expense_revisions\nWHEN NEW.amount_cents*NEW.paid_from_till!=COALESCE((SELECT amount_cents*paid_from_till FROM expense_revisions WHERE id=NEW.previous_revision_id),0)\nBEGIN\n INSERT INTO cash_sessions SELECT lower(hex(randomblob(16))),NEW.created_at WHERE NOT EXISTS(SELECT 1 FROM cash_sessions s WHERE NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id));\n INSERT INTO cash_events SELECT 'expense:'||NEW.id,s.id,'OPERATING_EXPENSE_OUT',\n COALESCE((SELECT amount_cents*paid_from_till FROM expense_revisions WHERE id=NEW.previous_revision_id),0)-NEW.amount_cents*NEW.paid_from_till,\n NULL,NEW.id,NULL,'Shpenzim / korrigjim','',NEW.created_at,'' FROM cash_sessions s WHERE NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id);\nEND"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_sale_event",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER cash_sale_event AFTER INSERT ON order_payments WHEN NEW.payment_method='CASH'\nBEGIN\n INSERT INTO cash_sessions SELECT lower(hex(randomblob(16))),NEW.completed_at WHERE NOT EXISTS(SELECT 1 FROM cash_sessions s WHERE NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id));\n INSERT INTO cash_events SELECT 'sale:'||NEW.order_id,s.id,'CASH_SALE_IN',SUM(i.quantity*i.unit_price_cents),NEW.order_id,NULL,NULL,'Shitje CASH','',NEW.completed_at,''\n FROM cash_sessions s,order_items i WHERE i.order_id=NEW.order_id AND NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id)\n GROUP BY s.id HAVING SUM(i.quantity*i.unit_price_cents)>0;\nEND"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_session_no_delete",
+          "tbl_name": "cash_sessions",
+          "sql": "CREATE TRIGGER cash_session_no_delete BEFORE DELETE ON cash_sessions BEGIN SELECT RAISE(ABORT,'Cash session retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_session_no_update",
+          "tbl_name": "cash_sessions",
+          "sql": "CREATE TRIGGER cash_session_no_update BEFORE UPDATE ON cash_sessions BEGIN SELECT RAISE(ABORT,'Cash session immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "cash_session_one_open",
+          "tbl_name": "cash_sessions",
+          "sql": "CREATE TRIGGER cash_session_one_open BEFORE INSERT ON cash_sessions\nWHEN EXISTS(SELECT 1 FROM cash_sessions s WHERE NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id))\nBEGIN SELECT RAISE(ABORT,'Only one open cash session'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "closed_order_no_delete",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER closed_order_no_delete BEFORE DELETE ON orders WHEN OLD.status = 'CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "closed_order_no_update",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER closed_order_no_update BEFORE UPDATE ON orders WHEN OLD.status='CLOSED'\nBEGIN SELECT RAISE(ABORT, 'Closed orders are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "expense_no_delete",
+          "tbl_name": "expenses",
+          "sql": "CREATE TRIGGER expense_no_delete BEFORE DELETE ON expenses BEGIN SELECT RAISE(ABORT,'Expense history retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "expense_no_update",
+          "tbl_name": "expenses",
+          "sql": "CREATE TRIGGER expense_no_update BEFORE UPDATE ON expenses BEGIN SELECT RAISE(ABORT,'Expense history immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "expense_revision_chain",
+          "tbl_name": "expense_revisions",
+          "sql": "CREATE TRIGGER expense_revision_chain BEFORE INSERT ON expense_revisions\nWHEN NEW.previous_revision_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM expense_revisions WHERE id=NEW.previous_revision_id AND expense_id=NEW.expense_id)\nBEGIN SELECT RAISE(ABORT,'Expense revision requires its own original'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "expense_revision_no_delete",
+          "tbl_name": "expense_revisions",
+          "sql": "CREATE TRIGGER expense_revision_no_delete BEFORE DELETE ON expense_revisions BEGIN SELECT RAISE(ABORT,'Expense revision retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "expense_revision_no_update",
+          "tbl_name": "expense_revisions",
+          "sql": "CREATE TRIGGER expense_revision_no_update BEFORE UPDATE ON expense_revisions BEGIN SELECT RAISE(ABORT,'Expense revision immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "movement_no_delete",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TRIGGER movement_no_delete BEFORE DELETE ON inventory_movements\nBEGIN SELECT RAISE(ABORT, 'Inventory audit is append-only'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "movement_no_update",
+          "tbl_name": "inventory_movements",
+          "sql": "CREATE TRIGGER movement_no_update BEFORE UPDATE ON inventory_movements\nBEGIN SELECT RAISE(ABORT, 'Inventory audit is append-only'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_delete_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_delete_open BEFORE DELETE ON order_items\nWHEN (SELECT status FROM orders WHERE id = OLD.order_id) != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Historical items are immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_insert_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_insert_open BEFORE INSERT ON order_items\nWHEN COALESCE((SELECT status FROM orders WHERE id = NEW.order_id), '') != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Items require an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "order_item_update_open",
+          "tbl_name": "order_items",
+          "sql": "CREATE TRIGGER order_item_update_open BEFORE UPDATE ON order_items\nWHEN COALESCE((SELECT status FROM orders WHERE id = OLD.order_id), '') != 'OPEN'\n  OR COALESCE((SELECT status FROM orders WHERE id = NEW.order_id), '') != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Items require an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_no_delete",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_no_delete BEFORE DELETE ON order_payments\nBEGIN SELECT RAISE(ABORT, 'Payment is immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_no_update",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_no_update BEFORE UPDATE ON order_payments\nBEGIN SELECT RAISE(ABORT, 'Payment is immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "payment_open_order",
+          "tbl_name": "order_payments",
+          "sql": "CREATE TRIGGER payment_open_order BEFORE INSERT ON order_payments\nWHEN (SELECT status FROM orders WHERE id=NEW.order_id) != 'OPEN'\nBEGIN SELECT RAISE(ABORT, 'Payment requires an open order'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_attempt_finished",
+          "tbl_name": "receipt_print_attempts",
+          "sql": "CREATE TRIGGER receipt_attempt_finished BEFORE UPDATE ON receipt_print_attempts WHEN OLD.outcome!='SUBMITTING' BEGIN SELECT RAISE(ABORT,'Print audit immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_attempt_no_delete",
+          "tbl_name": "receipt_print_attempts",
+          "sql": "CREATE TRIGGER receipt_attempt_no_delete BEFORE DELETE ON receipt_print_attempts BEGIN SELECT RAISE(ABORT,'Print audit retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_document_closed",
+          "tbl_name": "receipt_documents",
+          "sql": "CREATE TRIGGER receipt_document_closed BEFORE INSERT ON receipt_documents\nWHEN COALESCE((SELECT status FROM orders WHERE id=NEW.sale_id),'')!='CLOSED'\nBEGIN SELECT RAISE(ABORT,'Receipt requires a closed sale'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_document_no_delete",
+          "tbl_name": "receipt_documents",
+          "sql": "CREATE TRIGGER receipt_document_no_delete BEFORE DELETE ON receipt_documents BEGIN SELECT RAISE(ABORT,'Receipt immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "receipt_document_no_update",
+          "tbl_name": "receipt_documents",
+          "sql": "CREATE TRIGGER receipt_document_no_update BEFORE UPDATE ON receipt_documents BEGIN SELECT RAISE(ABORT,'Receipt immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "reservation_free_table",
+          "tbl_name": "table_reservations",
+          "sql": "CREATE TRIGGER reservation_free_table BEFORE INSERT ON table_reservations\nWHEN NOT EXISTS(SELECT 1 FROM cafe_tables WHERE id=NEW.table_id AND enabled=1 AND status='FREE')\n OR EXISTS(SELECT 1 FROM orders WHERE table_id=NEW.table_id AND status='OPEN')\nBEGIN SELECT RAISE(ABORT,'Reservation requires a free table'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "reservation_keep_history",
+          "tbl_name": "table_reservations",
+          "sql": "CREATE TRIGGER reservation_keep_history BEFORE DELETE ON table_reservations\nBEGIN SELECT RAISE(ABORT,'Reservation history retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "reservation_resolve_only",
+          "tbl_name": "table_reservations",
+          "sql": "CREATE TRIGGER reservation_resolve_only BEFORE UPDATE ON table_reservations\nWHEN OLD.status!='BOOKED' OR NEW.status NOT IN ('ARRIVED','CANCELLED')\n OR NEW.id!=OLD.id OR NEW.table_id!=OLD.table_id OR NEW.customer_name!=OLD.customer_name\n OR NEW.phone!=OLD.phone OR NEW.starts_at!=OLD.starts_at OR NEW.guests!=OLD.guests\n OR NEW.note!=OLD.note OR NEW.created_at!=OLD.created_at\nBEGIN SELECT RAISE(ABORT,'Reservation details immutable'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "sale_number_on_completion",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER sale_number_on_completion BEFORE UPDATE ON orders\nWHEN (NEW.status='CLOSED' AND NEW.sale_number IS NULL)\n  OR (NEW.status!='CLOSED' AND NEW.sale_number IS NOT NULL)\nBEGIN SELECT RAISE(ABORT, 'Sale number requires completion'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "sale_number_on_insert",
+          "tbl_name": "orders",
+          "sql": "CREATE TRIGGER sale_number_on_insert BEFORE INSERT ON orders\nWHEN (NEW.status='CLOSED' AND NEW.sale_number IS NULL)\n  OR (NEW.status!='CLOSED' AND NEW.sale_number IS NOT NULL)\nBEGIN SELECT RAISE(ABORT, 'Sale number requires completion'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "stock_loss_movement",
+          "tbl_name": "stock_losses",
+          "sql": "CREATE TRIGGER stock_loss_movement BEFORE INSERT ON stock_losses\nWHEN NOT EXISTS(SELECT 1 FROM inventory_movements WHERE id=NEW.movement_id AND product_id=NEW.product_id AND type='MANUAL_ADJUSTMENT' AND quantity_delta=-NEW.quantity AND related_order_id IS NULL)\nBEGIN SELECT RAISE(ABORT,'Loss requires matching stock movement'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "stock_loss_no_delete",
+          "tbl_name": "stock_losses",
+          "sql": "CREATE TRIGGER stock_loss_no_delete BEFORE DELETE ON stock_losses BEGIN SELECT RAISE(ABORT,'Stock loss retained'); END"
+        },
+        {
+          "type": "trigger",
+          "name": "stock_loss_no_update",
+          "tbl_name": "stock_losses",
+          "sql": "CREATE TRIGGER stock_loss_no_update BEFORE UPDATE ON stock_losses BEGIN SELECT RAISE(ABORT,'Stock loss immutable'); END"
+        }
+      ],
+      "userVersion": 0
+    }
+  ],
+  "details": [
+    {
+      "name": "cafe_tables",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "code",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "area",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "status",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'FREE'",
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "enabled",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "1",
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "sort_order",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "sqlite_autoindex_cafe_tables_2",
+          "unique": 1,
+          "origin": "u",
+          "partial": 0
+        },
+        {
+          "seq": 1,
+          "name": "sqlite_autoindex_cafe_tables_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "cash_closes",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "session_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "business_date",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "opening_cents",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "cash_sales_cents",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "cash_expenses_cents",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "supply_cents",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "manual_in_cents",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "manual_out_cents",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "expected_cents",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 10,
+          "name": "counted_cents",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 11,
+          "name": "difference_cents",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 12,
+          "name": "status",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 13,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 14,
+          "name": "note",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 15,
+          "name": "fingerprint",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 16,
+          "name": "request_json",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "cash_sessions",
+          "from": "session_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "cash_close_date",
+          "unique": 0,
+          "origin": "c",
+          "partial": 0
+        },
+        {
+          "seq": 1,
+          "name": "sqlite_autoindex_cash_closes_2",
+          "unique": 1,
+          "origin": "u",
+          "partial": 0
+        },
+        {
+          "seq": 2,
+          "name": "sqlite_autoindex_cash_closes_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "cash_events",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "session_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "kind",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "amount_cents",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "sale_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "expense_revision_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "supply_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "reason",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "note",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 10,
+          "name": "request_json",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "inventory_movements",
+          "from": "supply_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        },
+        {
+          "id": 1,
+          "seq": 0,
+          "table": "expense_revisions",
+          "from": "expense_revision_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        },
+        {
+          "id": 2,
+          "seq": 0,
+          "table": "order_payments",
+          "from": "sale_id",
+          "to": "order_id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        },
+        {
+          "id": 3,
+          "seq": 0,
+          "table": "cash_sessions",
+          "from": "session_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "cash_events_session",
+          "unique": 0,
+          "origin": "c",
+          "partial": 0
+        },
+        {
+          "seq": 1,
+          "name": "sqlite_autoindex_cash_events_4",
+          "unique": 1,
+          "origin": "u",
+          "partial": 0
+        },
+        {
+          "seq": 2,
+          "name": "sqlite_autoindex_cash_events_3",
+          "unique": 1,
+          "origin": "u",
+          "partial": 0
+        },
+        {
+          "seq": 3,
+          "name": "sqlite_autoindex_cash_events_2",
+          "unique": 1,
+          "origin": "u",
+          "partial": 0
+        },
+        {
+          "seq": 4,
+          "name": "sqlite_autoindex_cash_events_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "cash_sessions",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "started_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "sqlite_autoindex_cash_sessions_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "categories",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "sort_order",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "sqlite_autoindex_categories_2",
+          "unique": 1,
+          "origin": "u",
+          "partial": 0
+        },
+        {
+          "seq": 1,
+          "name": "sqlite_autoindex_categories_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "expense_revisions",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "expense_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "previous_revision_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "amount_cents",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "category",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "occurred_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "expense_date",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "description",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "paid_from_till",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "note",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "cid": 10,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 11,
+          "name": "request_json",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "expense_revisions",
+          "from": "previous_revision_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        },
+        {
+          "id": 1,
+          "seq": 0,
+          "table": "expenses",
+          "from": "expense_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "expense_revision_date",
+          "unique": 0,
+          "origin": "c",
+          "partial": 0
+        },
+        {
+          "seq": 1,
+          "name": "expense_original_once",
+          "unique": 1,
+          "origin": "c",
+          "partial": 1
+        },
+        {
+          "seq": 2,
+          "name": "sqlite_autoindex_expense_revisions_2",
+          "unique": 1,
+          "origin": "u",
+          "partial": 0
+        },
+        {
+          "seq": 3,
+          "name": "sqlite_autoindex_expense_revisions_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "expenses",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "amount_cents",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "description",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "expense_date",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "sqlite_autoindex_expenses_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "inventory_balances",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "product_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "quantity",
+          "type": "REAL",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "products",
+          "from": "product_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "sqlite_autoindex_inventory_balances_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "inventory_movements",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "product_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "type",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "quantity_delta",
+          "type": "REAL",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "related_order_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "note",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "orders",
+          "from": "related_order_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        },
+        {
+          "id": 1,
+          "seq": 0,
+          "table": "products",
+          "from": "product_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "one_sale_movement_per_product_order",
+          "unique": 1,
+          "origin": "c",
+          "partial": 1
+        },
+        {
+          "seq": 1,
+          "name": "sqlite_autoindex_inventory_movements_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "order_items",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "order_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "product_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "product_name_snapshot",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "quantity",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "unit_price_cents",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "unit_cost_cents",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "products",
+          "from": "product_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        },
+        {
+          "id": 1,
+          "seq": 0,
+          "table": "orders",
+          "from": "order_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "order_items_by_order",
+          "unique": 0,
+          "origin": "c",
+          "partial": 0
+        },
+        {
+          "seq": 1,
+          "name": "sqlite_autoindex_order_items_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "order_payments",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "order_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "payment_method",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "completed_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "orders",
+          "from": "order_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "sqlite_autoindex_order_payments_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "orders",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "table_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "status",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "closed_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "sale_number",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "cafe_tables",
+          "from": "table_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "unique_sale_number",
+          "unique": 1,
+          "origin": "c",
+          "partial": 1
+        },
+        {
+          "seq": 1,
+          "name": "completed_orders_by_date",
+          "unique": 0,
+          "origin": "c",
+          "partial": 1
+        },
+        {
+          "seq": 2,
+          "name": "one_open_order_per_table",
+          "unique": 1,
+          "origin": "c",
+          "partial": 1
+        },
+        {
+          "seq": 3,
+          "name": "sqlite_autoindex_orders_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "products",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "category_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "selling_price_cents",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "purchase_cost_cents",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "track_inventory",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "low_stock_threshold",
+          "type": "REAL",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "active",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "1",
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "categories",
+          "from": "category_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "sqlite_autoindex_products_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "receipt_documents",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "sale_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "schema_version",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "receipt_kind",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "payload_json",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "payload_hash",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "generated_from_legacy",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "orders",
+          "from": "sale_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "sqlite_autoindex_receipt_documents_2",
+          "unique": 1,
+          "origin": "u",
+          "partial": 0
+        },
+        {
+          "seq": 1,
+          "name": "sqlite_autoindex_receipt_documents_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "receipt_generation_errors",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "sale_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "code",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "orders",
+          "from": "sale_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "sqlite_autoindex_receipt_generation_errors_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "receipt_print_attempts",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "job_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "attempt_number",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "started_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "finished_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "outcome",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "error_code",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "receipt_print_jobs",
+          "from": "job_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "sqlite_autoindex_receipt_print_attempts_2",
+          "unique": 1,
+          "origin": "u",
+          "partial": 0
+        },
+        {
+          "seq": 1,
+          "name": "sqlite_autoindex_receipt_print_attempts_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "receipt_print_jobs",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "receipt_document_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "sale_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "job_kind",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "reason",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "printer_device_name",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "printer_display_name",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "status",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "test_payload_json",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 10,
+          "name": "queued_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 11,
+          "name": "started_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 12,
+          "name": "submitted_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 13,
+          "name": "finished_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 14,
+          "name": "last_error_code",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 15,
+          "name": "attempt_count",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "orders",
+          "from": "sale_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        },
+        {
+          "id": 1,
+          "seq": 0,
+          "table": "receipt_documents",
+          "from": "receipt_document_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "receipt_pending_queue",
+          "unique": 0,
+          "origin": "c",
+          "partial": 0
+        },
+        {
+          "seq": 1,
+          "name": "receipt_active_sale_job",
+          "unique": 1,
+          "origin": "c",
+          "partial": 1
+        },
+        {
+          "seq": 2,
+          "name": "receipt_original_auto_once",
+          "unique": 1,
+          "origin": "c",
+          "partial": 1
+        },
+        {
+          "seq": 3,
+          "name": "sqlite_autoindex_receipt_print_jobs_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "schema_migrations",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "version",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "applied_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": []
+    },
+    {
+      "name": "settings",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "key",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "value",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "sqlite_autoindex_settings_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "stock_losses",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "product_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "product_name_snapshot",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "quantity",
+          "type": "REAL",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "reason",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "note",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "unit_cost_cents",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "total_cost_cents",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "movement_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "occurred_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 10,
+          "name": "business_date",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 11,
+          "name": "request_json",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "inventory_movements",
+          "from": "movement_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        },
+        {
+          "id": 1,
+          "seq": 0,
+          "table": "products",
+          "from": "product_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "stock_loss_date",
+          "unique": 0,
+          "origin": "c",
+          "partial": 0
+        },
+        {
+          "seq": 1,
+          "name": "sqlite_autoindex_stock_losses_2",
+          "unique": 1,
+          "origin": "u",
+          "partial": 0
+        },
+        {
+          "seq": 2,
+          "name": "sqlite_autoindex_stock_losses_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    },
+    {
+      "name": "table_reservations",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "table_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "customer_name",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "phone",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "starts_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "guests",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "note",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "status",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "resolved_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "cafe_tables",
+          "from": "table_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "NO ACTION",
+          "match": "NONE"
+        }
+      ],
+      "indexes": [
+        {
+          "seq": 0,
+          "name": "table_one_booked_reservation",
+          "unique": 1,
+          "origin": "c",
+          "partial": 1
+        },
+        {
+          "seq": 1,
+          "name": "sqlite_autoindex_table_reservations_1",
+          "unique": 1,
+          "origin": "pk",
+          "partial": 0
+        }
+      ]
+    }
+  ],
+  "catalog": [
+    {
+      "id": "ALKOOL-1",
+      "name": "Birra Peja",
+      "category_id": "ALKOOL",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "ALKOOL-2",
+      "name": "Birra Laško",
+      "category_id": "ALKOOL",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "ALKOOL-3",
+      "name": "Jack Daniel's",
+      "category_id": "ALKOOL",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "ALKOOL-4",
+      "name": "Smirnoff Vodka",
+      "category_id": "ALKOOL",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "CAJ-1",
+      "name": "Çaj mente",
+      "category_id": "CAJ",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "CAJ-2",
+      "name": "Çaj fruta mali",
+      "category_id": "CAJ",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "CAJ-3",
+      "name": "Çaj kamomil",
+      "category_id": "CAJ",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "KAFE-1",
+      "name": "Ekspreso",
+      "category_id": "KAFE",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "KAFE-2",
+      "name": "Espresso pa plum",
+      "category_id": "KAFE",
+      "active": 0,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "KAFE-3",
+      "name": "Double Espresso",
+      "category_id": "KAFE",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "KAFE-4",
+      "name": "Makiato e vogël",
+      "category_id": "KAFE",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "KAFE-5",
+      "name": "Makiato e madhe",
+      "category_id": "KAFE",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "KAFE-6",
+      "name": "Kapuçino",
+      "category_id": "KAFE",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "KAFE-7",
+      "name": "Latte Makiato",
+      "category_id": "KAFE",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "KAFE-8",
+      "name": "Kafe Amerikane",
+      "category_id": "KAFE",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "PIJE-1",
+      "name": "Vishnje",
+      "category_id": "PIJE",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "PIJE-2",
+      "name": "Juice Karrot",
+      "category_id": "PIJE",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "PIJE-3",
+      "name": "Mollë",
+      "category_id": "PIJE",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "PIJE-4",
+      "name": "Pjeshkë",
+      "category_id": "PIJE",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "UJE-1",
+      "name": "Ujë natyral",
+      "category_id": "UJE",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    },
+    {
+      "id": "UJE-2",
+      "name": "Ujë mineral",
+      "category_id": "UJE",
+      "active": 1,
+      "selling_price_cents": null,
+      "purchase_cost_cents": null,
+      "track_inventory": null,
+      "low_stock_threshold": null
+    }
+  ],
+  "categories": [
+    {
+      "id": "KAFE",
+      "name": "Kafe",
+      "sort_order": 1
+    },
+    {
+      "id": "CAJ",
+      "name": "Çaj",
+      "sort_order": 2
+    },
+    {
+      "id": "PIJE",
+      "name": "Pije",
+      "sort_order": 3
+    },
+    {
+      "id": "UJE",
+      "name": "Ujë",
+      "sort_order": 4
+    },
+    {
+      "id": "ALKOOL",
+      "name": "Alkool",
+      "sort_order": 5
+    }
+  ],
+  "positions": [
+    {
+      "id": "M1",
+      "code": "M1",
+      "area": "MAIN",
+      "sort_order": 1
+    },
+    {
+      "id": "M2",
+      "code": "M2",
+      "area": "MAIN",
+      "sort_order": 2
+    },
+    {
+      "id": "M3",
+      "code": "M3",
+      "area": "MAIN",
+      "sort_order": 3
+    },
+    {
+      "id": "M4",
+      "code": "M4",
+      "area": "MAIN",
+      "sort_order": 4
+    },
+    {
+      "id": "M5",
+      "code": "M5",
+      "area": "MAIN",
+      "sort_order": 5
+    },
+    {
+      "id": "M6",
+      "code": "M6",
+      "area": "MAIN",
+      "sort_order": 6
+    },
+    {
+      "id": "M7",
+      "code": "M7",
+      "area": "MAIN",
+      "sort_order": 7
+    },
+    {
+      "id": "M8",
+      "code": "M8",
+      "area": "MAIN",
+      "sort_order": 8
+    },
+    {
+      "id": "M9",
+      "code": "M9",
+      "area": "MAIN",
+      "sort_order": 9
+    },
+    {
+      "id": "M10",
+      "code": "M10",
+      "area": "MAIN",
+      "sort_order": 10
+    },
+    {
+      "id": "M11",
+      "code": "M11",
+      "area": "MAIN",
+      "sort_order": 11
+    },
+    {
+      "id": "M12",
+      "code": "M12",
+      "area": "MAIN",
+      "sort_order": 12
+    },
+    {
+      "id": "M13",
+      "code": "M13",
+      "area": "MAIN",
+      "sort_order": 13
+    },
+    {
+      "id": "SH1",
+      "code": "SH1",
+      "area": "BAR",
+      "sort_order": 14
+    },
+    {
+      "id": "SH2",
+      "code": "SH2",
+      "area": "BAR",
+      "sort_order": 15
+    },
+    {
+      "id": "SH3",
+      "code": "SH3",
+      "area": "BAR",
+      "sort_order": 16
+    },
+    {
+      "id": "SH4",
+      "code": "SH4",
+      "area": "BAR",
+      "sort_order": 17
+    },
+    {
+      "id": "T1",
+      "code": "T1",
+      "area": "TERRACE",
+      "sort_order": 18
+    },
+    {
+      "id": "T2",
+      "code": "T2",
+      "area": "TERRACE",
+      "sort_order": 19
+    },
+    {
+      "id": "T3",
+      "code": "T3",
+      "area": "TERRACE",
+      "sort_order": 20
+    },
+    {
+      "id": "T4",
+      "code": "T4",
+      "area": "TERRACE",
+      "sort_order": 21
+    },
+    {
+      "id": "T5",
+      "code": "T5",
+      "area": "TERRACE",
+      "sort_order": 22
+    },
+    {
+      "id": "T6",
+      "code": "T6",
+      "area": "TERRACE",
+      "sort_order": 23
+    },
+    {
+      "id": "T7",
+      "code": "T7",
+      "area": "TERRACE",
+      "sort_order": 24
+    },
+    {
+      "id": "T8",
+      "code": "T8",
+      "area": "TERRACE",
+      "sort_order": 25
+    },
+    {
+      "id": "T9",
+      "code": "T9",
+      "area": "TERRACE",
+      "sort_order": 26
+    },
+    {
+      "id": "T10",
+      "code": "T10",
+      "area": "TERRACE",
+      "sort_order": 27
+    }
+  ],
+  "labels": {
+    "M1": "B1",
+    "M2": "B2",
+    "M3": "B3",
+    "M4": "B4",
+    "M5": "B5",
+    "M6": "B6",
+    "M7": "B7",
+    "M8": "B8",
+    "M9": "B9",
+    "M10": "B10",
+    "M11": "B11",
+    "M12": "B12",
+    "M13": "J11",
+    "SH1": "SH1",
+    "SH2": "SH2",
+    "SH3": "SH3",
+    "SH4": "SH4",
+    "T1": "J1",
+    "T2": "J2",
+    "T3": "J3",
+    "T4": "J4",
+    "T5": "J5",
+    "T6": "J6",
+    "T7": "J7",
+    "T8": "J8",
+    "T9": "J9",
+    "T10": "J10"
+  },
+  "floor": {
+    "M1": {
+      "id": "M1",
+      "area": "MAIN",
+      "x": 226,
+      "y": 469,
+      "width": 60,
+      "height": 60,
+      "shape": "round",
+      "rotation": 0,
+      "physicalSlotId": "B01"
+    },
+    "M2": {
+      "id": "M2",
+      "area": "MAIN",
+      "x": 226,
+      "y": 558,
+      "width": 60,
+      "height": 60,
+      "shape": "round",
+      "rotation": 0,
+      "physicalSlotId": "B02"
+    },
+    "M3": {
+      "id": "M3",
+      "area": "MAIN",
+      "x": 204,
+      "y": 668,
+      "width": 60,
+      "height": 60,
+      "shape": "round",
+      "rotation": 0,
+      "physicalSlotId": "B03"
+    },
+    "M4": {
+      "id": "M4",
+      "area": "MAIN",
+      "x": 405,
+      "y": 600,
+      "width": 75,
+      "height": 75,
+      "shape": "round",
+      "rotation": 0,
+      "physicalSlotId": "B04"
+    },
+    "M5": {
+      "id": "M5",
+      "area": "MAIN",
+      "x": 613,
+      "y": 600,
+      "width": 75,
+      "height": 75,
+      "shape": "round",
+      "rotation": 0,
+      "physicalSlotId": "B05"
+    },
+    "M6": {
+      "id": "M6",
+      "area": "MAIN",
+      "x": 400,
+      "y": 763,
+      "width": 46,
+      "height": 63,
+      "shape": "rect",
+      "rotation": 0,
+      "physicalSlotId": "B06"
+    },
+    "M7": {
+      "id": "M7",
+      "area": "MAIN",
+      "x": 608,
+      "y": 763,
+      "width": 47,
+      "height": 65,
+      "shape": "rect",
+      "rotation": 0,
+      "physicalSlotId": "B07"
+    },
+    "M8": {
+      "id": "M8",
+      "area": "MAIN",
+      "x": 875,
+      "y": 462,
+      "width": 69,
+      "height": 46,
+      "shape": "rect",
+      "rotation": 0,
+      "physicalSlotId": "B08"
+    },
+    "M9": {
+      "id": "M9",
+      "area": "MAIN",
+      "x": 1084,
+      "y": 462,
+      "width": 69,
+      "height": 46,
+      "shape": "rect",
+      "rotation": 0,
+      "physicalSlotId": "B09"
+    },
+    "M10": {
+      "id": "M10",
+      "area": "MAIN",
+      "x": 865,
+      "y": 610,
+      "width": 64,
+      "height": 64,
+      "shape": "round",
+      "rotation": 0,
+      "physicalSlotId": "B10"
+    },
+    "M11": {
+      "id": "M11",
+      "area": "MAIN",
+      "x": 1075,
+      "y": 585,
+      "width": 50,
+      "height": 50,
+      "shape": "round",
+      "rotation": 0,
+      "physicalSlotId": "B11"
+    },
+    "M12": {
+      "id": "M12",
+      "area": "MAIN",
+      "x": 1062,
+      "y": 724,
+      "width": 71,
+      "height": 109,
+      "shape": "rect",
+      "rotation": 0,
+      "physicalSlotId": "B12"
+    },
+    "M13": {
+      "id": "M13",
+      "area": "TERRACE",
+      "x": 173,
+      "y": 803,
+      "width": 100,
+      "height": 42,
+      "shape": "rect",
+      "rotation": 45,
+      "physicalSlotId": "B13"
+    },
+    "SH1": {
+      "id": "SH1",
+      "area": "BAR",
+      "x": 354,
+      "y": 455,
+      "width": 46,
+      "height": 32,
+      "shape": "stool",
+      "rotation": 0,
+      "physicalSlotId": "S01"
+    },
+    "SH2": {
+      "id": "SH2",
+      "area": "BAR",
+      "x": 457,
+      "y": 455,
+      "width": 46,
+      "height": 32,
+      "shape": "stool",
+      "rotation": 0,
+      "physicalSlotId": "S02"
+    },
+    "SH3": {
+      "id": "SH3",
+      "area": "BAR",
+      "x": 561,
+      "y": 455,
+      "width": 46,
+      "height": 32,
+      "shape": "stool",
+      "rotation": 0,
+      "physicalSlotId": "S03"
+    },
+    "SH4": {
+      "id": "SH4",
+      "area": "BAR",
+      "x": 666,
+      "y": 455,
+      "width": 46,
+      "height": 32,
+      "shape": "stool",
+      "rotation": 0,
+      "physicalSlotId": "S04"
+    },
+    "T1": {
+      "id": "T1",
+      "area": "TERRACE",
+      "x": 995,
+      "y": 858,
+      "width": 44,
+      "height": 44,
+      "shape": "round",
+      "rotation": 0,
+      "physicalSlotId": "R01"
+    },
+    "T2": {
+      "id": "T2",
+      "area": "TERRACE",
+      "x": 315,
+      "y": 945,
+      "width": 65,
+      "height": 65,
+      "shape": "round",
+      "rotation": 0,
+      "physicalSlotId": "R02"
+    },
+    "T3": {
+      "id": "T3",
+      "area": "TERRACE",
+      "x": 672,
+      "y": 945,
+      "width": 65,
+      "height": 65,
+      "shape": "round",
+      "rotation": 0,
+      "physicalSlotId": "R03"
+    },
+    "T4": {
+      "id": "T4",
+      "area": "TERRACE",
+      "x": 1027,
+      "y": 945,
+      "width": 65,
+      "height": 65,
+      "shape": "round",
+      "rotation": 0,
+      "physicalSlotId": "R04"
+    },
+    "T5": {
+      "id": "T5",
+      "area": "TERRACE",
+      "x": 148,
+      "y": 1040,
+      "width": 35,
+      "height": 49,
+      "shape": "rect",
+      "rotation": 0,
+      "physicalSlotId": "R05"
+    },
+    "T6": {
+      "id": "T6",
+      "area": "TERRACE",
+      "x": 351,
+      "y": 1040,
+      "width": 35,
+      "height": 49,
+      "shape": "rect",
+      "rotation": 0,
+      "physicalSlotId": "R06"
+    },
+    "T7": {
+      "id": "T7",
+      "area": "TERRACE",
+      "x": 550,
+      "y": 1040,
+      "width": 35,
+      "height": 49,
+      "shape": "rect",
+      "rotation": 0,
+      "physicalSlotId": "R07"
+    },
+    "T8": {
+      "id": "T8",
+      "area": "TERRACE",
+      "x": 758,
+      "y": 1040,
+      "width": 35,
+      "height": 49,
+      "shape": "rect",
+      "rotation": 0,
+      "physicalSlotId": "R08"
+    },
+    "T9": {
+      "id": "T9",
+      "area": "TERRACE",
+      "x": 965,
+      "y": 1040,
+      "width": 35,
+      "height": 49,
+      "shape": "rect",
+      "rotation": 0,
+      "physicalSlotId": "R09"
+    },
+    "T10": {
+      "id": "T10",
+      "area": "TERRACE",
+      "x": 1199,
+      "y": 1040,
+      "width": 35,
+      "height": 49,
+      "shape": "rect",
+      "rotation": 0,
+      "physicalSlotId": "R10"
+    }
+  },
+  "viewBox": {
+    "x": 72,
+    "y": 315,
+    "width": 1204,
+    "height": 780
+  }
+}

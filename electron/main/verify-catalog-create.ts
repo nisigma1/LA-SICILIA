@@ -1,0 +1,83 @@
+import {app,dialog,type BrowserWindow} from 'electron';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';import path from 'node:path';import {randomUUID} from 'node:crypto';
+import type {LocalOperationalContext} from './localOperationalContext';
+import type {openQaStaff} from '../security/staffSession';
+import {staffUiDriver} from './verify-staff-ui';
+import {inspectDatabase} from '../database/health';
+import {receiptHash} from '../receipts/repository';
+
+/** Hidden native verifier. Only selected by the explicit isolated QA runner. */
+export async function verifyCatalogCreate(window:BrowserWindow,root:string,context:LocalOperationalContext,staff:ReturnType<typeof openQaStaff>,errors:readonly string[]){
+ assert.equal(context.profile,'dynamic-v10');
+ const ids=JSON.parse(fs.readFileSync(path.join(root,'governance-qa-ids.json'),'utf8')) as {owner:string;table:string};
+ const js=(code:string)=>window.webContents.executeJavaScript(code),ui=staffUiDriver(window),db=context.database;
+ const until=ui.until,text=async(selector:string,value:string)=>{await js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e||e.disabled)throw Error('CAT01 input unavailable');e.focus();e.select();})()`);await window.webContents.insertText(value);};
+ const select=async(selector:string,value:string)=>{await js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e||e.disabled)throw Error('CAT01 select unavailable');e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('change',{bubbles:true}));})()`);};
+ const click=async(selector:string)=>{await js(`(()=>{const b=document.querySelector(${JSON.stringify(selector)});if(!b||b.disabled)throw Error('CAT01 control unavailable: '+${JSON.stringify(selector)});b.click();})()`);};
+ const summary=()=>js('fox.finance.report({period:"ALL"})');
+ const capture=async(name:string)=>{await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');fs.writeFileSync(path.join(root,name),(await window.webContents.capturePage()).toPNG());};
+ assert.equal(staff.status().state,'UNAUTHENTICATED');await ui.login(ids.owner,process.env.FOX_QA_OWNER_SECRET!);
+ const saved=path.join(root,'cat01-expected.json');
+ if(fs.existsSync(saved)){
+  const expected=JSON.parse(fs.readFileSync(saved,'utf8'));
+  assert.deepEqual(db.prepare('SELECT payload_json,payload_hash FROM receipt_documents').all(),expected.receipts);
+  assert.equal((await summary()).sales.summary.salesCents,150);assert.equal((await summary()).sales.summary.costCents,60);
+  assert.equal((await summary()).operatingResultCents,90);
+  assert.equal((db.prepare('SELECT quantity FROM inventory_balances WHERE product_id=?').get(expected.productId) as {quantity:number}).quantity,9);
+  assert.equal((db.prepare("SELECT count(*) n FROM operation_attributions WHERE action='fox:products:create'").get() as {n:number}).n,1);
+  assert.equal((db.prepare('SELECT count(*) n FROM order_payments').get() as {n:number}).n,1);
+  await click('[data-nav="reports"]');await until('document.querySelectorAll("[data-sale-id]").length===1');
+  assert.equal(inspectDatabase(db,true,'dynamic-v10'),10);assert.deepEqual(errors,[]);
+  fs.writeFileSync(path.join(root,'cat01-restart.json'),JSON.stringify({passed:true,noAutoLogin:true,restoreStock:9,salesCents:150,costCents:60,onePayment:true,oneCreationAudit:true,receiptBytesAndHashesUnchanged:true,integrity:true,foreignKeys:db.pragma('foreign_key_check')}));return;
+ }
+ await click('[data-nav="inventory"]');await until('!!document.querySelector("[data-create-product]:not(:disabled)")');
+ await click('[data-create-product]');await until('!!document.querySelector("#product-create-form")');
+ await text('#create-name','CAT-01 Pije QA');await until('Array.from(document.querySelector("#create-category").options).some(o=>o.value==="KAFE")');await select('#create-category','KAFE');
+ await capture('cat01-create.png');
+ // Actual enabled submit control, including a double click before React rerenders.
+ await until('!!document.querySelector("button[form=product-create-form]:not(:disabled)")');
+ await js('(()=>{const b=document.querySelector("button[form=product-create-form]");b.click();b.click();})()');
+ await until('!!document.querySelector("#product-form")');
+ const p=db.prepare("SELECT * FROM products WHERE name='CAT-01 Pije QA'").get() as {id:string;active:number;purchase_cost_cents:null;selling_price_cents:null;track_inventory:null};
+ assert.ok(p);assert.equal(p.active,0);assert.equal(p.purchase_cost_cents,null);assert.equal(p.selling_price_cents,null);assert.equal(p.track_inventory,null);
+ assert.equal((db.prepare('SELECT quantity FROM inventory_balances WHERE product_id=?').get(p.id) as {quantity:null}).quantity,null);
+ await capture('cat01-draft.png');
+ const key=db.prepare("SELECT key FROM settings WHERE key LIKE 'fox_catalog_create_v1:%'").get() as {key:string};
+ const repeated={requestId:key.key.slice('fox_catalog_create_v1:'.length),name:'CAT-01 Pije QA',categoryId:'KAFE'};
+ const retries=await js(`Promise.all(Array.from({length:12},()=>fox.products.create(${JSON.stringify(repeated)})))`);
+ assert.ok(retries.every((r:{ok:boolean;data:{id:string}})=>r.ok&&r.data.id===p.id));
+ assert.equal((await js(`fox.products.create(${JSON.stringify({...repeated,name:'Conflicting retry'})})`)).ok,false);
+ const rejected=await js(`fox.orders.addProduct(${JSON.stringify({tableId:ids.table,productId:p.id})})`);assert.equal(rejected.ok,false);
+ await text('#purchaseCostCents','0.60');await text('#sellingPriceCents','1.50');await select('#trackInventory','yes');await select('#active','yes');
+ await js('document.querySelector("#product-form").requestSubmit()');await until('!document.querySelector("#product-form")');
+ await js('Array.from(document.querySelectorAll(".page-header button")).find(b=>b.textContent.includes("Shto stok")).click()');
+ await until('!!document.querySelector("#supply-form")');await select('#productId',p.id);await text('#quantity','10');
+ await js('document.querySelector("#supply-form").requestSubmit()');await until('!document.querySelector("#supply-form")');
+ await click('[data-nav="tables"]');await until(`!!document.querySelector('[data-position-id="${ids.table}"]')`);
+ await js(`document.querySelector('[data-position-id="${ids.table}"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
+ await until(`!!document.querySelector('[data-order-product="${p.id}"]')`);await click(`[data-order-product="${p.id}"]`);
+ await until('!!document.querySelector("[data-open-checkout]:not(:disabled)")');await click('[data-open-checkout]');await until('!!document.querySelector("[data-confirm-payment]")');
+ assert.ok((await js('document.querySelector("dialog.checkout-dialog").textContent')).includes('CAT-01 Pije QA'));
+ await click('[data-confirm-payment]');await until('!document.querySelector("[data-confirm-payment]")');
+ const receipts=db.prepare('SELECT payload_json,payload_hash FROM receipt_documents').all() as {payload_json:string;payload_hash:string}[];
+ assert.equal(receipts.length,1);assert.equal(receiptHash(receipts[0]!.payload_json),receipts[0]!.payload_hash);
+ assert.equal((db.prepare('SELECT quantity FROM inventory_balances WHERE product_id=?').get(p.id) as {quantity:number}).quantity,9);
+ assert.equal((await summary()).sales.summary.salesCents,150);assert.equal((await summary()).sales.summary.costCents,60);
+ assert.equal((await summary()).operatingResultCents,90);
+ await click('[data-nav="reports"]');await until('document.querySelectorAll("[data-sale-id]").length===1');
+ await capture('cat01-report.png');
+ const current=(await js('fox.products.list()')).find((v:{id:string})=>v.id===p.id);
+ assert.equal((await js(`fox.products.update(${JSON.stringify({...current,purchaseCostCents:90,sellingPriceCents:250})})`)).ok,true);
+ assert.equal((await summary()).sales.summary.costCents,60);assert.equal((await summary()).sales.summary.salesCents,150);
+ assert.deepEqual(db.prepare('SELECT payload_json,payload_hash FROM receipt_documents').all(),receipts);
+ const attributions=db.prepare("SELECT actor_id,location_id,resource_id FROM operation_attributions WHERE action='fox:products:create'").all();
+ assert.deepEqual(attributions,[{actor_id:ids.owner,location_id:context.binding!.locationId,resource_id:p.id}]);
+ assert.equal(inspectDatabase(db,true,'dynamic-v10'),10);assert.deepEqual(errors,[]);
+ fs.writeFileSync(saved,JSON.stringify({productId:p.id,receipts}));
+ const backup=path.join(root,'cat01-owned-backup.sqlite');dialog.showSaveDialog=async()=>({canceled:false,filePath:backup});assert.equal((await js('fox.data.backup()')).ok,true);
+ assert.equal((await js(`fox.inventory.addSupply(${JSON.stringify({requestId:randomUUID(),productId:p.id,quantity:7})})`)).ok,true);
+ dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});app.relaunch=()=>{};dialog.showOpenDialog=async()=>({canceled:false,filePaths:[backup]});
+ assert.equal((await js('fox.data.restore()')).ok,true);
+ fs.writeFileSync(path.join(root,'cat01-first.json'),JSON.stringify({passed:true,realUiCreation:true,doubleSubmit:true,concurrentIpcRetries:12,conflictingRetryRejected:true,incompleteUnsellable:true,nullDefaults:true,realUiConfigure:true,realUiSupply:true,realUiCash:true,stock:9,salesCents:150,costCents:60,historicalPriceCostUnchanged:true,immutableReceipt:true,ownerAttribution:true,ownedBackupRestore:true}));
+}

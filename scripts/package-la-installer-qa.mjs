@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+import { verifyLaQaArtifact } from './verify-la-qa-artifact.mjs';
+
+// Build the unsigned QA artifact in a fresh source snapshot. The active
+// presentation can keep its existing native DLL loaded throughout the build.
+const npm = process.env.npm_execpath;
+assert.ok(npm && process.platform === 'win32' && process.arch === 'x64', 'Use npm run package:win -- --qa on Windows x64');
+const workspace = fs.realpathSync.native('.');
+const work = path.join(workspace, 'work');
+fs.mkdirSync(work, { recursive: true });
+assert.equal(fs.realpathSync.native(work), work, 'QA work must not traverse a link');
+const staging = fs.mkdtempSync(path.join(work, 'la-installer-qa-'));
+const release = path.join(workspace, 'release');
+fs.mkdirSync(release, { recursive: true });
+assert.equal(fs.realpathSync.native(release), release, 'QA output must not traverse a link');
+const output = fs.mkdtempSync(path.join(release, 'la-installer-qa-'));
+
+function copy(source, target) {
+  const stat = fs.lstatSync(source);
+  assert.ok(!stat.isSymbolicLink(), 'Source snapshot refuses links');
+  if (stat.isDirectory()) {
+    fs.mkdirSync(target);
+    for (const entry of fs.readdirSync(source)) copy(path.join(source, entry), path.join(target, entry));
+  } else {
+    assert.ok(stat.isFile(), 'Unexpected source entry');
+    fs.copyFileSync(source, target, fs.constants.COPYFILE_EXCL);
+  }
+}
+for (const name of ['build', 'electron', 'src', 'tests', 'patches', 'index.html', 'package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts', 'vitest.config.ts']) {
+  copy(path.join(workspace, name), path.join(staging, name));
+}
+fs.mkdirSync(path.join(staging, 'scripts'));
+fs.mkdirSync(path.join(staging, 'control-plane'));
+copy(path.join(workspace, 'control-plane/src'), path.join(staging, 'control-plane/src'));
+for (const name of ['build-electron.mjs', 'build-la-nsis-qa.cjs', 'rebuild-native.mjs', 'supply-chain.mjs', 'verify-signatures.ps1', 'reliability-fixture.ts', 'windows-shm-fixture.ts']) {
+  copy(path.join(workspace, 'scripts', name), path.join(staging, 'scripts', name));
+}
+const env = { ...process.env };
+for (const key of Object.keys(env)) {
+  if (/^(?:(?:WIN_)?CSC_|AZURE_|FOX_SIGN|GH_|GITHUB_|ELECTRON_RUN_AS_NODE$|NODE_OPTIONS$)/i.test(key)) delete env[key];
+}
+env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
+function run(executable, args) {
+  const result = spawnSync(executable, args, { cwd: staging, env, stdio: 'inherit', windowsHide: true });
+  assert.equal(result.status, 0, result.error?.message ?? `Failed: ${args.slice(0, 4).join(' ')}`);
+}
+copy(path.join(workspace, 'electron-builder.json'), path.join(staging, 'electron-builder.json'));
+const sourceFiles = [];
+function inventory(directory) {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const filename = path.join(directory, entry.name);
+    if (entry.isDirectory()) inventory(filename);
+    else sourceFiles.push({
+      path: path.relative(staging, filename).replaceAll('\\', '/'),
+      sha256: createHash('sha256').update(fs.readFileSync(filename)).digest('hex'),
+    });
+  }
+}
+inventory(staging);
+sourceFiles.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+const git = (...args) => {
+  const result = spawnSync('git', args, { cwd: workspace, encoding: 'utf8', windowsHide: true });
+  return result.status === 0 ? result.stdout.trim() : null;
+};
+const provenance = {
+  branch: git('branch', '--show-current'), head: git('rev-parse', '--verify', 'HEAD'),
+  sourceSha256: createHash('sha256').update(JSON.stringify(sourceFiles)).digest('hex'),
+  sourceFiles: sourceFiles.length, builtAt: new Date().toISOString(),
+  buildEnvironment: { platform: process.platform, arch: process.arch, windowsRelease: os.release(), node: process.version,
+    npm: process.env.npm_config_user_agent?.match(/npm\/([^ ]+)/)?.[1] ?? null,
+    electron: JSON.parse(fs.readFileSync(path.join(staging, 'package-lock.json'), 'utf8')).packages['node_modules/electron'].version,
+    electronBuilder: JSON.parse(fs.readFileSync(path.join(staging, 'package-lock.json'), 'utf8')).packages['node_modules/electron-builder'].version },
+};
+fs.writeFileSync(path.join(output, 'build-source-inventory.json'), JSON.stringify({ ...provenance, files: sourceFiles }, null, 2));
+const config = JSON.parse(fs.readFileSync(path.join(staging, 'electron-builder.json'), 'utf8'));
+const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
+const name = 'LA SICILIA MALERA POS QA';
+assert.equal(config.appId, 'com.malerastudio.lasicilia.pos');
+config.appId += '.installerqa';
+config.productName = name;
+const installerGuid = randomUUID();
+config.directories.output = output;
+config.npmRebuild = false; // The patched native binary is rebuilt explicitly below.
+config.forceCodeSigning = false;
+Object.assign(config.win, {
+  signExecutable: false, signAndEditExecutable: false,
+  executableName: name, artifactName: 'LA-SICILIA-MALERA-POS-QA-Setup-${version}-${arch}.exe',
+});
+Object.assign(config.nsis, {
+  guid: installerGuid, shortcutName: name, uninstallDisplayName: name, createDesktopShortcut: false, createStartMenuShortcut: false,
+});
+fs.writeFileSync(path.join(staging, 'electron-builder.json'), JSON.stringify(config));
+fs.mkdirSync(path.join(staging, 'work'));
+fs.writeFileSync(path.join(staging, 'work/fox-release.json'), JSON.stringify({ version, channel: 'QA', signing: 'UNSIGNED', edition: 'la-sicilia-offline-installer-qa', sourceState: 'DIRTY', sourceSha256: provenance.sourceSha256 }));
+run(process.execPath, [npm, 'ci', '--ignore-scripts', '--prefer-offline', '--no-audit', '--no-fund']);
+run(process.execPath, ['node_modules/electron/install.js']);
+run(process.execPath, ['scripts/rebuild-native.mjs']);
+run(process.execPath, [npm, 'run', 'typecheck']);
+run(process.execPath, ['node_modules/vite/bin/vite.js', 'build']);
+run(process.execPath, ['scripts/build-electron.mjs', '--release', '--la-offline', '--la-installer-qa']);
+run(process.execPath, ['scripts/build-la-nsis-qa.cjs', '--config', 'electron-builder.json', '--win', 'nsis', '--x64', '--publish', 'never']);
+run('powershell.exe', ['-NoProfile', '-File', 'scripts/verify-signatures.ps1', '-Root', output]);
+run(process.execPath, [npm, 'run', 'release:sbom', '--', output]);
+verifyLaQaArtifact(staging, output, installerGuid, version, provenance);
