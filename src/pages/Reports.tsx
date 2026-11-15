@@ -3,7 +3,7 @@ import { profitPresentation } from '../presentation/profit';
 import { LocalDateInput } from '../components/LocalDateInput';
 import {historicalPositionLabel} from '../presentation/positionLabels';
 import { Fragment, useCallback, useState } from 'react';
-import {localDate,SALES_SHIFTS,type FinanceQuery,type SalesShift} from '../domain/finance';
+import {localDate,SALES_SHIFTS,type FinancePeriod,type FinanceQuery,type SalesShift} from '../domain/finance';
 import {CashControl,ExpenseList,LossHistory} from '../components/OwnerFinance';
 import { useData } from '../app/useData';
 
@@ -20,27 +20,57 @@ import { ReceiptActions } from '../components/ReceiptActions';
 export function Reports({laSicilia=false,permissions}:{laSicilia?:boolean;permissions?:readonly string[]}={}) {
 
   const [query,setQuery]=useState<FinanceQuery>({period:'ALL'});
-  const [shift,setShift]=useState<SalesShift|''>('');
   const [tab,setTab]=useState<'overview'|'expenses'|'cash'>('overview');
   const [startDate,setStartDate]=useState(localDate()),[endDate,setEndDate]=useState(localDate());
   const [expandedSale, setExpandedSale] = useState<string>();
   const showShift=laSicilia&&window.fox.laOffline===true&&tab==='overview';
-  const load = useCallback(() => window.fox.finance.report(showShift&&shift?{...query,shift}:query), [query,showShift,shift]);
+  const shift=query.shift;
+  const load = useCallback(() => window.fox.finance.report(query), [query]);
   const { data: finance, error, retry, refresh } = useData(load);
   // All reads, including mutation refreshes, use the hook's query/mount guard.
   const refreshFinance=refresh;
   const shiftReport=showShift?finance?.shiftSales:undefined;
-  const selectedShift=showShift&&shift?shiftReport?.selected:undefined;
+  const selectedShift=shift?shiftReport?.selected:undefined;
   const report=selectedShift?.sales??finance?.sales;
   const data = report?.summary;
 
-  const header = <><PageHeader title="Raportet" helper="Shitjet, shpenzimet dhe arka." actions={<><label className="report-filter">Periudha<select aria-label="Periudha e raportit" value={query.period} onChange={e => setQuery(e.target.value==='CUSTOM'?{period:'CUSTOM',startDate,endDate}:{period:e.target.value as FinanceQuery['period']})}><option value="TODAY">Sot</option><option value="WEEK">Këtë javë</option><option value="MONTH">Këtë muaj</option><option value="CUSTOM">Periudhë tjetër</option><option value="ALL">Të gjitha</option></select></label>{showShift&&<label className="report-filter">Ndërrimi
-      <select aria-label="Ndërrimi i shitjeve" value={shift} onChange={event=>{setShift(event.target.value as SalesShift|'');setExpandedSale(undefined);}}>
-        <option value="">Të dy ndërrimet</option>
-        {Object.entries(SALES_SHIFTS).map(([code,label])=><option key={code} value={code}>{label}</option>)}
-      </select>
-    </label>}</>}/>{query.period==='CUSTOM'&&<form className="finance-period" onSubmit={e=>{e.preventDefault();setQuery({period:'CUSTOM',startDate,endDate});}}><label>Nga<LocalDateInput withTime={false} value={startDate} onChange={setStartDate}/></label><label>Deri më<LocalDateInput withTime={false} value={endDate} onChange={setEndDate}/></label><button className="button button-secondary" type="submit">Shfaq periudhën</button></form>}<div className="finance-tabs" role="group" aria-label="Kontrolli financiar">{([['overview','Përmbledhje'],['expenses','Shpenzime'],['cash','Mbyll arkën']] as const).map(([id,label])=><button className="button button-secondary" key={id} aria-pressed={tab===id} data-finance-tab={id} onClick={()=>setTab(id)}>{label}</button>)}</div></>;
-  if (!data || (showShift&&shift&&selectedShift?.shift!==shift)) return <>{header}<DataState error={error} retry={retry}/></>;
+  function changePeriod(value: string) {
+    setExpandedSale(undefined);
+    if (value==='morning'||value==='afternoon') setQuery({period:'ALL',shift:value});
+    else if (value==='CUSTOM') setQuery({period:'CUSTOM',startDate,endDate});
+    else setQuery({period:value as FinancePeriod});
+  }
+
+  function changeTab(next: typeof tab) {
+    if (next!=='overview'&&shift) setQuery({period:'ALL'});
+    setTab(next);
+  }
+
+  const header = <>
+    <PageHeader title="Raportet" helper="Shitjet, shpenzimet dhe arka." actions={
+      <label className="report-filter">Periudha
+        <select aria-label="Periudha e raportit" value={shift??query.period} onChange={event=>changePeriod(event.target.value)}>
+          <option value="TODAY">Sot</option>
+          <option value="WEEK">Këtë javë</option>
+          <option value="MONTH">Këtë muaj</option>
+          <option value="CUSTOM">Periudhë tjetër</option>
+          <option value="ALL">Të gjitha</option>
+          {showShift&&Object.entries(SALES_SHIFTS).map(([code,label])=><option key={code} value={code}>{label}</option>)}
+        </select>
+      </label>
+    }/>
+    {query.period==='CUSTOM'&&<form className="finance-period" onSubmit={event=>{event.preventDefault();setQuery({period:'CUSTOM',startDate,endDate});}}>
+      <label>Nga<LocalDateInput withTime={false} value={startDate} onChange={setStartDate}/></label>
+      <label>Deri më<LocalDateInput withTime={false} value={endDate} onChange={setEndDate}/></label>
+      <button className="button button-secondary" type="submit">Shfaq periudhën</button>
+    </form>}
+    <div className="finance-tabs" role="group" aria-label="Kontrolli financiar">
+      {([['overview','Përmbledhje'],['expenses','Shpenzime'],['cash','Mbyll arkën']] as const).map(([id,label])=>
+        <button className="button button-secondary" key={id} aria-pressed={tab===id} data-finance-tab={id} onClick={()=>changeTab(id)}>{label}</button>
+      )}
+    </div>
+  </>;
+  if (!data || (shift&&selectedShift?.shift!==shift)) return <>{header}<DataState error={error} retry={retry}/></>;
 
   const profit = profitPresentation(finance!.operatingResultCents, report!.costCoverage.missingCostUnits, finance!.missingLossCosts);
   const secondary = [['Porosi', data.completedOrders], ['Copë të shitura', data.productsSold], ['Mesatarja për porosi', data.averageOrderCents === null ? '—' : formatMoney(data.averageOrderCents)]] as const;

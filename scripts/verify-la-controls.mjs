@@ -110,18 +110,25 @@ export async function verifyControls({attach, openWorkspace, poll, record}) {
   record('Removing a product leaves its price and balance intact and excludes it from new orders');
   await click('[data-nav=reports]');
   const sales = 'fox.finance.report({period:"ALL"})';
+  const periodFilter = 'select[aria-label="Periudha e raportit"]';
   await ready(`${sales}.then(r=>r.sales.summary.completedOrders===1 && r.sales.cashCents===650 && r.lossCount===1)`);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('${periodFilter} option'), option => option.value)`),
+    ['TODAY','WEEK','MONTH','CUSTOM','ALL','morning','afternoon']);
+  assert.equal(await evaluate('Boolean(document.querySelector(\'select[aria-label="Ndërrimi i shitjeve"]\'))'),false);
   for (const period of ['TODAY','WEEK','MONTH','CUSTOM','ALL']) {
-    await set('select[aria-label="Periudha e raportit"]',period);
+    await set(periodFilter,period);
     if (period==='CUSTOM') await text('Shfaq periudhën','[data-page=reports] button');
     await ready('Boolean(document.querySelector("[data-sale-id]"))');
   }
   await ready('document.querySelector("[data-shift-total=morning]")?.textContent.includes("6.50")');
-  await set('select[aria-label="Ndërrimi i shitjeve"]','afternoon');
+  await set(periodFilter,'afternoon');
   await ready('document.querySelector("[data-cash-total]")?.textContent.includes("0.00") && !document.querySelector("[data-sale-id]")');
-  await set('select[aria-label="Ndërrimi i shitjeve"]','morning');
+  await set(periodFilter,'morning');
   await ready('document.querySelector("[data-cash-total]")?.textContent.includes("6.50") && Boolean(document.querySelector("[data-sale-id]"))');
-  await set('select[aria-label="Ndërrimi i shitjeve"]','');
+  await click('[data-finance-tab=expenses]');
+  await ready(`document.querySelector('${periodFilter}')?.value==='ALL' && !document.querySelector('${periodFilter} option[value=morning]')`);
+  await click('[data-finance-tab=overview]');
+  await ready('Boolean(document.querySelector("[data-sale-id]"))');
   await text('Shiko porosinë','[data-sale-id] button');
   await ready('document.querySelector("[data-sale-item]")?.textContent.includes("Artikull QA")');
   await ready('document.querySelector(".receipt-actions [role=status]")?.textContent.includes("Kuponi")');
