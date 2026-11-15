@@ -92,7 +92,8 @@ config.npmRebuild = false; // The patched native binary is rebuilt explicitly be
 config.forceCodeSigning = false;
 Object.assign(config.win, {
   signExecutable: false, signAndEditExecutable: false,
-  executableName: name, artifactName: 'LA-SICILIA-MALERA-POS-QA-Setup-${version}-${arch}.exe',
+  executableName: name,
+  ...(!acceptance ? { artifactName: 'LA-SICILIA-MALERA-POS-QA-Setup-${version}-${arch}.exe' } : {}),
 });
 Object.assign(config.nsis, {
   guid: installerGuid, shortcutName: name, uninstallDisplayName: name, createDesktopShortcut: acceptance, createStartMenuShortcut: acceptance,
