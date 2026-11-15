@@ -20,6 +20,7 @@ import {PERMISSIONS,STAFF_PERMISSIONS} from './permissions';
 import {governanceStaffDdl} from '../security/staffSchema';
 import {enrollPin,verifyPin} from '../security/staffCredential';
 import {validateStaffStore} from '../security/staffStore';
+import {hasConfiguredShifts,shiftIds} from '../security/laShifts';
 import type {OperationalDatabaseBinding} from './operationalContext';
 import type {LocalOperationalContext} from './localOperationalContext';
 import {seedLaSiciliaDatabase,laSiciliaVariant} from './laSicilia';
@@ -230,6 +231,7 @@ export async function publishRecoveredOfflineProfile(root:string,dir:string,prot
  let owner:{id:string;credential:string}|undefined;
  try{
   validateStaffStore(security,original,2);
+  const keepShifts=pin===null&&hasConfiguredShifts(security);
   if(pin!==null){
    const candidates=security.prepare("SELECT id,credential FROM staff WHERE active=1 AND role='OWNER' ORDER BY id LIMIT 17").all() as {id:string;credential:string}[];
    if(candidates.length<1||candidates.length>16)throw Error('FOX_LA_RECOVERY_OWNER');
@@ -252,7 +254,8 @@ export async function publishRecoveredOfflineProfile(root:string,dir:string,prot
    security.transaction(()=>{
     const now=Date.now();
     security.prepare('UPDATE binding SET identity=? WHERE version=2').run(JSON.stringify(binding));
-    security.prepare('UPDATE staff SET active=0,revision=revision+1,updated_at=? WHERE (? IS NULL OR id<>?) AND active=1').run(now,owner?.id??null,owner?.id??null);
+    if(keepShifts)security.prepare('UPDATE staff SET active=0,revision=revision+1,updated_at=? WHERE active=1 AND id NOT IN (?,?)').run(now,...shiftIds);
+    else security.prepare('UPDATE staff SET active=0,revision=revision+1,updated_at=? WHERE (? IS NULL OR id<>?) AND active=1').run(now,owner?.id??null,owner?.id??null);
     security.prepare('UPDATE attempts SET failures=0,next_at=0,last_at=0').run();
     security.prepare('INSERT INTO events VALUES (?,?,?,?)').run(randomUUID(),owner?.id??null,owner?'PORTABLE_OWNER_RECOVERY':'PORTABLE_LOCAL_RECOVERY',now);
    }).immediate();

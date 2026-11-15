@@ -24,12 +24,19 @@ function derive(pin:string,salt:string):Promise<Buffer>{
 }
 export async function enrollPin(pin:unknown):Promise<PinVerifier>{
  if(!validQaPin(pin))throw Error('FOX_PIN_POLICY');
+ return createVerifier(pin);
+}
+export async function enrollShiftPin(pin:string):Promise<PinVerifier>{
+ if(!/^\d{4}$/.test(pin))throw Error('FOX_PIN_POLICY');
+ return createVerifier(pin);
+}
+async function createVerifier(pin:string):Promise<PinVerifier>{
  const salt=randomBytes(16).toString('hex'),key=await derive(pin,salt);
  try{return Object.freeze({version:1,algorithm:'scrypt',parameters,salt,verifier:key.toString('hex')});}finally{key.fill(0);}
 }
-export async function verifyPin(pin:unknown,input:unknown):Promise<boolean>{
+export async function verifyPin(pin:unknown,input:unknown,localShift=false):Promise<boolean>{
  const record=parse(input);
- if(typeof pin!=='string'||!/^\d{6,8}$/.test(pin))return false;
+ if(typeof pin!=='string'||!(localShift?/^\d{4}$/:/^\d{6,8}$/).test(pin))return false;
  const key=await derive(pin,record.salt),expected=Buffer.from(record.verifier,'hex');
  try{return timingSafeEqual(key,expected);}finally{key.fill(0);expected.fill(0);}
 }

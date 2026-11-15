@@ -17,6 +17,7 @@ import {qaRecoveryForContext} from '../main/recoveryGuard';
 import {validateRegistry4,assertRegistry4State,appendRegistry4Seal,publishRegistry4Head,installRegistry4StaffAdapter} from './registry4';
 import {DATA_IPC} from '../../src/types/api';
 import {offlineFilesForContext} from '../main/laOfflineProfile';
+import {enrollLaShifts,hasConfiguredShifts,isShiftId,shifts} from './laShifts';
 import {isCatalogMaintenance} from '../main/catalogMaintenance';
 
 // QA infrastructure only. Imported by the isolated non-release main branch.
@@ -59,15 +60,16 @@ export async function provisionQaStaffStore(context:LocalOperationalContext,inpu
   for(const r of records){db.prepare('INSERT INTO staff VALUES (?,?,?,?,?,?,1,1,?,?)').run(r.id,r.name,r.role,1,JSON.stringify(r.permissions),JSON.stringify(r.credential),now,now);event(db,r.id,'QA_PROVISIONED',now);}
  }).immediate();}finally{db.close();}
 }
-export function openQaStaff(context:LocalOperationalContext,options:{idleMs?:number;wall?:()=>number;monotonic?:()=>number;captureProduct?:(channel:string)=>()=>void;localOpenAccess?:boolean}={}){
- const localOpenAccess=options.localOpenAccess===true;
- if(localOpenAccess&&!offlineFilesForContext(context))throw Error('FOX_AUTH_DENIED');
+export function openQaStaff(context:LocalOperationalContext,options:{idleMs?:number;wall?:()=>number;monotonic?:()=>number;captureProduct?:(channel:string)=>()=>void;localOpenAccess?:boolean;laShiftAccess?:boolean}={}){
+ const localOpenAccess=options.localOpenAccess===true,laShiftAccess=options.laShiftAccess===true;
+ if(((localOpenAccess||laShiftAccess)&&!offlineFilesForContext(context))||(localOpenAccess&&laShiftAccess))throw Error('FOX_AUTH_DENIED');
  const file=checkedFile(context);if(!fs.existsSync(file))throw Error('FOX_STAFF_STORE_MISSING');
  const db=open(file);
  const governanceProfile=context.profile==='dynamic-v10'||context.profile==='dynamic-v11';
  const provisioned=qaProvisioningForContext(context),recovered=qaRecoveryForContext(context),storageCurrent=()=>{if(provisioned)assertRegistryState(db,provisioned);if(recovered)assertRegistry4State(db,recovered);};
  try{
   if(provisioned){validateRegistry3(db,context.binding!,provisioned);storageCurrent();installRegistry3StaffAdapter(db);}else if(recovered){validateRegistry4(db,context.binding!,recovered);storageCurrent();installRegistry4StaffAdapter(db);}else validateStaffStore(db,context.binding!,governanceProfile?2:1);
+  if((localOpenAccess||laShiftAccess)&&hasConfiguredShifts(db)&&localOpenAccess)throw Error('FOX_AUTH_DENIED');
  }catch(error){db.close();throw error;}
  if(governanceProfile)db.transaction(()=>{
   const pending=db.prepare("SELECT * FROM security_external_audit r WHERE phase='REQUEST' AND NOT EXISTS (SELECT 1 FROM security_external_audit e WHERE e.correlation_id=r.correlation_id AND e.phase IN ('RESULT','RECOVERY'))").all() as Record<string,string|number>[];
@@ -168,8 +170,9 @@ export function openQaStaff(context:LocalOperationalContext,options:{idleMs?:num
   }).immediate();
  }
  // Same trusted-record OWNER check used by governance/upgrade and local QA setup.
- function assertPortableOwner(){if(!offlineFilesForContext(context)||!localOpenAccess&&read(session!.id)?.role!=='OWNER')throw Error('FOX_AUTH_DENIED');}
- function assertCatalogOwner(channel='fox:products:create'){check();if(!governanceProfile||((channel==='fox:categories:change'||channel.startsWith('fox:onboarding:'))&&context.profile!=='dynamic-v11')||!localOpenAccess&&read(session!.id)?.role!=='OWNER')throw Error('FOX_AUTH_DENIED');}
+ const isCatalogAdministrator=()=>localOpenAccess||Boolean(session&&(laShiftAccess?isShiftId(session.id):read(session.id)?.role==='OWNER'));
+ function assertPortableOwner(){if(!offlineFilesForContext(context)||!isCatalogAdministrator())throw Error('FOX_AUTH_DENIED');}
+ function assertCatalogOwner(channel='fox:products:create'){check();if(!governanceProfile||((channel==='fox:categories:change'||channel.startsWith('fox:onboarding:'))&&context.profile!=='dynamic-v11')||!isCatalogAdministrator())throw Error('FOX_AUTH_DENIED');}
  const authorization:Authorization=Object.freeze({context,admit(channel:string,args:readonly unknown[]){check();const admitted=localActor?admitLocalDevice(channel):authority.authorization.admit(channel,args),product=options.captureProduct?.(channel);const captured=generation,actor=localActor??session!;
   if(channel===DATA_IPC.backupPortable)assertPortableOwner();
   if(channel!=='fox:categories:upgrade'&&isCatalogMaintenance(context))throw Error('FOX_DATA_MAINTENANCE');
@@ -203,12 +206,12 @@ export function openQaStaff(context:LocalOperationalContext,options:{idleMs?:num
  async function login(input:unknown):Promise<{ok:true}|{ok:false;code:'BUSY'|'DELAY'|'INVALID'|'CANCELLED'|'UNAVAILABLE';retryAfterMs?:number}>{
   if(localOpenAccess)throw Error('FOX_AUTH_DENIED');
   if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).sort().join(',')!=='pin,staffId')throw Error('FOX_AUTH_INPUT');
-  const {staffId,pin}=input as {staffId:unknown;pin:unknown};if(typeof staffId!=='string'||staffId.length>80||typeof pin!=='string'||!/^\d{6,8}$/.test(pin))throw Error('FOX_AUTH_INPUT');
+  const {staffId,pin}=input as {staffId:unknown;pin:unknown};if(typeof staffId!=='string'||staffId.length>80||typeof pin!=='string'||!(laShiftAccess?/^\d{4}$/:/^\d{6,8}$/).test(pin))throw Error('FOX_AUTH_INPUT');
   if(closed)throw Error('FOX_AUTH_DENIED');context.assertActive();if(busy)return {ok:false,code:'BUSY'};
   invalidate('AUTHENTICATING');const captured=generation;busy=true;
   try{
    storageCurrent();const product=options.captureProduct?.('fox:staff:login');product?.();
-   const now=Math.floor(logical()),r=read(staffId);
+   const now=Math.floor(logical()),r=laShiftAccess&&!isShiftId(staffId)?undefined:read(staffId);
    const reserve=db.transaction(()=>{
     const global=db.prepare("SELECT * FROM attempts WHERE id='*'").get() as Attempt;
     const own=db.prepare('SELECT * FROM attempts WHERE id=?').get(staffId) as Attempt|undefined;
@@ -220,7 +223,7 @@ export function openQaStaff(context:LocalOperationalContext,options:{idleMs?:num
    }).immediate();
    if(reserve){state='LOCKED';return {ok:false,code:'DELAY',retryAfterMs:reserve};}
    const dummy={version:1,algorithm:'scrypt',parameters:{N:131072,r:8,p:1,keyLength:32},salt:'0'.repeat(32),verifier:'0'.repeat(64)};
-   const correct=await verifyPin(pin,r?.credential&&r.role!=='LOCAL_DEVICE'?JSON.parse(r.credential):dummy);
+   const correct=await verifyPin(pin,r?.credential&&r.role!=='LOCAL_DEVICE'?JSON.parse(r.credential):dummy,laShiftAccess);
    if(closed||captured!==generation)return {ok:false,code:'CANCELLED'};
    context.assertActive();storageCurrent();product?.();const current=read(staffId);
    if(!correct||!r||!current||current.active!==1||current.revision!==r.revision||current.credential_version!==r.credential_version){state='UNAUTHENTICATED';event(db,r?.id??null,'LOGIN_DENIED',Math.floor(logical()));return {ok:false,code:'INVALID'};}
@@ -231,7 +234,19 @@ export function openQaStaff(context:LocalOperationalContext,options:{idleMs?:num
   }catch{if(!closed)invalidate('LOCKED');return {ok:false,code:'UNAVAILABLE'};}finally{busy=false;}
  }
  const governance=createStaffGovernance({context,db,authorization,stepUp,now:()=>Math.floor(logical()),...(provisioned?{seal:()=>appendRegistrySeal(db,provisioned),published:()=>publishRegistryHead(db,provisioned)}:recovered?{seal:()=>appendRegistry4Seal(db,recovered),published:()=>publishRegistry4Head(db,recovered)}:{}),actor(){check();const r=read(session!.id)!;return {id:r.id,name:r.name,role:r.role,revision:r.revision,credentialVersion:r.credential_version,generation};}});
- return {authorization,status,login,governance,logout(){if(localActor)throw Error('FOX_AUTH_DENIED');invalidate('LOGGED_OUT');},
+ async function enrollShifts(input:unknown){
+  if(!laShiftAccess||closed||busy||session)throw Error('FOX_AUTH_DENIED');
+  const currentGeneration=generation;
+  busy=true;
+  try{
+   await enrollLaShifts(db,input,()=>{
+    context.assertActive();
+    if(closed||generation!==currentGeneration)throw Error('FOX_AUTH_DENIED');
+   });
+   return {ok:true} as const;
+  }finally{busy=false;}
+ }
+ return {authorization,status,login,governance,enrollShifts,logout(){if(localActor)throw Error('FOX_AUTH_DENIED');invalidate('LOGGED_OUT');},
   admitCatalogUpgrade(){check();const grant=authorization.admit('fox:categories:upgrade',[]);assertCatalogOwner();
    if(provisioned||recovered)throw Error('FOX_CATALOG_LOCAL_QA_ONLY');
    return {file,assertCurrent:()=>{grant.assertCurrent();assertCatalogOwner();}};
@@ -241,7 +256,9 @@ export function openQaStaff(context:LocalOperationalContext,options:{idleMs?:num
    if(context.profile!=='dynamic-v9'||actor?.role!=='OWNER')throw Error('FOX_AUTH_DENIED');
    return {file,actor:{id:actor.id,revision:actor.revision,credentialVersion:actor.credential_version,generation},assertCurrent:()=>grant.assertCurrent()};
   },
-  list(){context.assertActive();storageCurrent();if(closed)throw Error('FOX_AUTH_DENIED');return db.prepare("SELECT id,name FROM staff WHERE active=1 AND role<>'LOCAL_DEVICE' ORDER BY name,id").all() as {id:string;name:string}[];},
+  list(){context.assertActive();storageCurrent();if(closed)throw Error('FOX_AUTH_DENIED');
+   if(laShiftAccess)return hasConfiguredShifts(db)?shifts.map(({id,name})=>({id,name})):[];
+   return db.prepare("SELECT id,name FROM staff WHERE active=1 AND role<>'LOCAL_DEVICE' ORDER BY name,id").all() as {id:string;name:string}[];},
   // This administration object is test/main-owned and MUST NEVER be put on IPC.
   admin:{update(id:string,change:{active?:boolean;permissions?:readonly Permission[];role?:'OWNER'|'MANAGER'|'WAITER'}){
    if(governanceProfile)throw Error('FOX_STAFF_USE_GOVERNANCE');

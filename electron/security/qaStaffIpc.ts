@@ -1,14 +1,15 @@
 import {ipcMain,type BrowserWindow} from 'electron';
-import {STAFF_IPC} from '../../src/domain/staff';
+import {LA_SHIFT_ENROLL_IPC,STAFF_IPC} from '../../src/domain/staff';
 import {GOVERNANCE_IPC} from '../../src/domain/governance';
 import type {openQaStaff} from './staffSession';
 import {isCatalogMaintenance} from '../main/catalogMaintenance';
-/** Only the isolated non-release main imports this; no provisioning/path API. */
-export function registerQaStaffIpc(window:BrowserWindow,staff:ReturnType<typeof openQaStaff>){
+/** Registers staff operations for the isolated LA SICILIA edition or staff QA. */
+export function registerQaStaffIpc(window:BrowserWindow,staff:ReturnType<typeof openQaStaff>,laOffline=false){
  for(const [channel,count,action] of [
   [STAFF_IPC.status,0,()=>staff.status()],[STAFF_IPC.list,0,()=>staff.list()],
   [STAFF_IPC.logout,0,()=>staff.logout()],[STAFF_IPC.login,1,(input:unknown)=>staff.login(input)],
-  ...((staff.authorization?.context.profile==='dynamic-v10'||staff.authorization?.context.profile==='dynamic-v11')?[
+  ...(laOffline?[[LA_SHIFT_ENROLL_IPC,1,(input:unknown)=>staff.enrollShifts(input)]] as const:[]),
+  ...(!laOffline&&(staff.authorization?.context.profile==='dynamic-v10'||staff.authorization?.context.profile==='dynamic-v11')?[
    [GOVERNANCE_IPC.list,0,()=>staff.governance.list()],
    [GOVERNANCE_IPC.audit,0,()=>staff.governance.audit()],
    [GOVERNANCE_IPC.change,1,(input:unknown)=>staff.governance.change(input)],

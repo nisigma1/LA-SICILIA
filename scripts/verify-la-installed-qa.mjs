@@ -179,13 +179,51 @@ async function clickText(evaluate, selector, text) {
   await poll(evaluate, `Boolean((${target}) && !(${target}).disabled)`);
   await evaluate(`(${target}).click()`);
 }
+const testPins = {morning:'4063',afternoon:'8195'};
 async function openWorkspace(attach) {
   const page = await attach('file:');
   const { evaluate, command } = page;
   await command('Network.enable');
   await command('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
-  await poll(evaluate, 'window.fox?.laOffline === true && Boolean(document.querySelector("[data-position-id]"))');
-  assert.equal(await evaluate('Boolean(window.fox.staff || window.fox.governance || document.querySelector(".staff-login, .staff-operator"))'), false);
+  await poll(evaluate, 'window.fox?.laOffline === true && Boolean(document.querySelector(".staff-login"))');
+  assert.equal(await evaluate('Boolean(fox.governance || fox.onboarding)'), false);
+  assert.equal(await evaluate('fox.products.list().then(()=>false,()=>true)'), true);
+  const fill = async (selector, value) => evaluate(`(() => {
+    const input = document.querySelector(${JSON.stringify(selector)});
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input),'value').set.call(input,${JSON.stringify(value)});
+    input.dispatchEvent(new Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));
+  })()`);
+  if ((await evaluate('fox.staff.list()')).length === 0) {
+    await poll(evaluate, 'Boolean(document.querySelector("#morning-pin"))');
+    await fill('#morning-pin',testPins.morning);
+    await fill('#afternoon-pin',testPins.afternoon);
+    await clickText(evaluate,'.staff-login button','Ruaj PIN-et');
+    await poll(evaluate, 'document.querySelectorAll("#staff-name option").length===2');
+  }
+  assert.equal(await evaluate(`fox.staff.enrollShifts(${JSON.stringify(testPins)}).then(()=>false,()=>true)`), true);
+  const roster = await evaluate('fox.staff.list()');
+  assert.deepEqual(roster.map(shift=>shift.name),['Punonjësi paradite','Punonjësi masdite']);
+  if (process.argv.includes('--controls')) {
+    await fill('#staff-name',roster[1].id);
+    await fill('#staff-pin',testPins.morning);
+    await clickText(evaluate,'.staff-login button','Hyr');
+    await poll(evaluate,'document.querySelector(".staff-login [role=status]")?.textContent.includes("nuk është i saktë")');
+    await wait(1100);
+    await fill('#staff-pin',testPins.afternoon);
+    await clickText(evaluate,'.staff-login button','Hyr');
+    await poll(evaluate,'document.querySelector(".staff-operator")?.textContent.includes("Punonjësi masdite")');
+    assert.equal(await evaluate('fox.products.list().then(items=>items.length>=47)'), true);
+    await clickText(evaluate,'.staff-operator button','Ndërro punonjësin / Dil');
+    await poll(evaluate,'Boolean(document.querySelector(".staff-login #staff-pin"))');
+    assert.equal(await evaluate('fox.products.list().then(()=>false,()=>true)'), true);
+    await wait(1100);
+  }
+  await poll(evaluate, 'document.querySelectorAll("#staff-name option").length===2');
+  await fill('#staff-name',roster[0].id);
+  await fill('#staff-pin',testPins.morning);
+  await clickText(evaluate,'.staff-login button','Hyr');
+  await poll(evaluate,'Boolean(document.querySelector("[data-position-id]"))');
+  assert.equal(await evaluate('document.querySelector(".staff-operator span")?.textContent'),roster[0].name);
   assert.equal(await evaluate('Array.from(document.querySelectorAll("button")).some(button => /aktivizo licencën|printer|abonim/i.test(button.textContent))'), false);
   return page;
 }
@@ -318,6 +356,7 @@ try {
       assert.equal(await evaluate('fox.finance.report({period:"ALL"}).then(r=>r.sales.cashCents)'), 650);
       return page;
     });
+    record('Both shift PINs, rejection of a wrong PIN, logout and protected IPC verified');
     record('Local backup restore rolled back the post-backup edit and retained the CASH sale after restart');
     evidence.passed = true;
     fs.writeFileSync(resultFile, JSON.stringify(evidence, null, 2) + '\n');
@@ -341,7 +380,7 @@ try {
     process.exit(0);
   }
   await installedRenderer(attach => verifySale(attach, true));
-  record('Offline app opened its map directly without names, PIN or login');
+  record('The isolated app requires a shift PIN and opens the floor after login');
   record('Synthetic POROSIT and CASH checkout produced one sale, stock movement and internal receipt; duplicate checkout and printing were denied');
   record('The 47 menu items start active without stock tracking. Administration and backups are available locally');
   assert.equal(fs.realpathSync.native(data), data);
@@ -356,7 +395,7 @@ try {
   assert.deepEqual([hash(database), hash(staffStore)], before);
   await installedRenderer(attach => verifySale(attach, false));
   assert.deepEqual(financialSnapshot(), evidence.financial);
-  record(`${sourceQa ? 'Restart' : 'Reinstall'} opens directly and retains the CASH sale, stock balance and internal receipt`);
+  record(`${sourceQa ? 'Restart' : 'Reinstall'} retains the CASH sale after shift login, stock balance and internal receipt`);
   if (portableQa) {
     await installedRenderer(async attach => {
       const page = await openWorkspace(attach);
@@ -370,7 +409,7 @@ try {
     assert.deepEqual(financialSnapshot(restored), evidence.financial);
     await installedRenderer(attach => verifySale(attach, false), target);
     assert.deepEqual(financialSnapshot(restored), evidence.financial);
-    record('Portable archive restored into a new offline profile, retained CASH, stock and receipt hash after restart, without a PIN prompt');
+    record('Portable archive restored into a new offline profile, retained CASH, stock and receipt hash after restart, after shift PIN login');
     evidence.portableRecovery = { target, differentPhysicalDevice: false, syntheticFileSelections: true };
   }
   evidence.passed = true;

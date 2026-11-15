@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC, DATA_IPC, FINANCE_IPC, RESERVATION_IPC,POSITION_CONTEXT_IPC, SUBMIT_DRAFT_IPC, MENU_IMPORT_IPC, type FoxApi } from '../../src/types/api';
 import {LAYOUT_IPC} from '../../src/domain/layout';
-import {STAFF_IPC} from '../../src/domain/staff';
+import {LA_SHIFT_ENROLL_IPC,STAFF_IPC} from '../../src/domain/staff';
 import {GOVERNANCE_IPC} from '../../src/domain/governance';
 import {ONBOARDING_IPC} from '../../src/domain/onboarding';
 import {ACTIVATION_QA_IPC} from '../../src/domain/activationQa';
@@ -39,7 +39,7 @@ const api: FoxApi = {
   reports: { getSalesReport: period => ipcRenderer.invoke(IPC.salesReport, period), getSummary: () => ipcRenderer.invoke(IPC.reports) },
 };
 if(offline)api.data.backupPortable=()=>ipcRenderer.invoke(DATA_IPC.backupPortable);
-if(!offline&&!FOX_RELEASE&&process.argv.includes('--fox-staff-qa'))api.staff={status:()=>ipcRenderer.invoke(STAFF_IPC.status),list:()=>ipcRenderer.invoke(STAFF_IPC.list),login:input=>ipcRenderer.invoke(STAFF_IPC.login,input),logout:()=>ipcRenderer.invoke(STAFF_IPC.logout)};
+if(offline||!FOX_RELEASE&&process.argv.includes('--fox-staff-qa'))api.staff={...(offline?{enrollShifts:input=>ipcRenderer.invoke(LA_SHIFT_ENROLL_IPC,input)}:{}),status:()=>ipcRenderer.invoke(STAFF_IPC.status),list:()=>ipcRenderer.invoke(STAFF_IPC.list),login:input=>ipcRenderer.invoke(STAFF_IPC.login,input),logout:()=>ipcRenderer.invoke(STAFF_IPC.logout)};
 if(!offline&&!FOX_RELEASE&&process.argv.includes('--fox-governance-qa'))api.governance={list:()=>ipcRenderer.invoke(GOVERNANCE_IPC.list),change:input=>ipcRenderer.invoke(GOVERNANCE_IPC.change,input),audit:()=>ipcRenderer.invoke(GOVERNANCE_IPC.audit)};
 if(offline||!FOX_RELEASE&&process.argv.includes('--fox-governance-qa'))api.products.create=input=>ipcRenderer.invoke('fox:products:create',input);
 if(offline||!FOX_RELEASE&&process.argv.includes('--fox-governance-qa'))api.products.creationCategories=()=>ipcRenderer.invoke('fox:products:creation-categories');

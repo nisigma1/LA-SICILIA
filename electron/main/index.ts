@@ -108,8 +108,9 @@ async function start() {
   const authority=createAuthorization(boundContext);
   const preview=provisionedLicense?{license:provisionedLicense}:!FOX_RELEASE&&licenseQa&&qaDirectory?await(await import('./qaLicensePreview')).openQaLicensePreview(window,boundContext,qaDirectory):undefined;
   if(offlineEdition||!FOX_RELEASE&&!app.isPackaged&&qaDirectory&&(operational.profile==='dynamic-v9'||operational.profile==='dynamic-v10'||operational.profile==='dynamic-v11')){
-    staff=(await import('../security/staffSession')).openQaStaff(boundContext,offlineEdition?{localOpenAccess:true}:preview?{captureProduct:preview.license.capture}:{});
-    if(!offlineEdition)(await import('../security/qaStaffIpc')).registerQaStaffIpc(window,staff);
+    staff=(await import('../security/staffSession')).openQaStaff(boundContext,offlineEdition?{laShiftAccess:true}:preview?{captureProduct:preview.license.capture}:{});
+    const {registerQaStaffIpc}=await import('../security/qaStaffIpc');
+    registerQaStaffIpc(window,staff,offlineEdition);
   }else if(!FOX_RELEASE&&!app.isPackaged&&qaDirectory){
     (await import('./qaAuthorization')).authorizeSyntheticQa(boundContext,authority,{release:FOX_RELEASE,packaged:app.isPackaged,qaDirectory,explicitQA:true});
   }
