@@ -1,4 +1,4 @@
-import {positionLabel,positionArea} from '../presentation/positionLabels';
+import {positionLabel,positionArea,laSiciliaPositionLabel} from '../presentation/positionLabels';
 import { useEffect, useRef, useState } from 'react';
 import { useData } from '../app/useData';
 import { DataState } from '../components/DataState';
@@ -217,6 +217,8 @@ export function Tables({laSicilia=false,permissions}:{laSicilia?:boolean;permiss
   const visibleProducts = catalog.data?.filter(product => product.active && product.categoryId === category);
   const saveState = tablePending ? 'pending' : message ? 'error' : !view ? 'loading' : view.order ? 'saved' : 'empty';
   const saveMessage = { pending: 'Duke ruajtur…', error: 'Kontrollo gjendjen e porosisë.', loading: 'Duke lexuar porosinë…', saved: '', empty: '' }[saveState];
+  const selectedLabel = table ? positionLabel(table) : "";
+  const visibleLabel = laSicilia ? laSiciliaPositionLabel(selectedLabel) : selectedLabel;
   const savedOrder = table && view && <section className="current-order" aria-label="Porosia"><h3>{laSicilia ? 'Porosia e ruajtur' : 'Porosia'}</h3>
     {!view.order ? <div className="order-empty"><p>S’ka porosi.</p><small>Zgjidh një produkt.</small></div> : view.order.items.map(item => {
       const key = `${table.id}:item:${item.id}`;
@@ -229,8 +231,8 @@ export function Tables({laSicilia=false,permissions}:{laSicilia?:boolean;permiss
     {header}
     <div className="pos-layout"><div className="board-scroll">{laSicilia?<LaSiciliaFloor tables={data} selected={selected} onSelect={select} disabled={!!checkout||!!reservationDialog||!!pending.length}/>:data.some(t=>t.profile)||context.data?.profile.startsWith('dynamic-')?<DynamicFloor tables={data} selected={selected} onSelect={select} onEditing={close} onAreaChange={close} onRefresh={refresh} disabled={!!checkout||!!reservationDialog||!!pending.length}/>:<RealFloorPlan tables={data} selected={selected} onSelect={select}/>}</div>
     {table && <aside className="order-workspace" data-order-workspace aria-labelledby="order-heading">
-      <header className="order-header"><div className={laSicilia ? 'la-order-heading' : undefined}>{laSicilia && <Icon name="table"/>}<div><h2 id="order-heading">Tavolina {positionLabel(table)}</h2><div className="order-context"><span>{laSicilia ? (positionLabel(table).startsWith('T') ? 'Tarraca' : 'Brenda') : positionArea(table)}</span>{laSicilia && <span>{table.capacity == null ? 'Kapacitet pa konfirmuar' : `${table.capacity} vende`}</span>}<StatusBadge dot={false} tone={tone(table.status)}>{TABLE_STATUS_LABELS[table.status]}</StatusBadge></div></div></div><Button variant="ghost" className="icon-button" aria-label="Mbyll panelin e tavolinës" onClick={close}><Icon name="close"/></Button></header>
-      {canReserve && canOrder && !view?.order && !draftLines.length && <div className="reservation-toolbar"><Button data-open-reservation disabled={tablePending || !!reservationDialog} onClick={()=>setReservationDialog({id:table.id,code:positionLabel(table)})}>{laSicilia && <Icon name="calendar"/>}Rezervo tavolinën</Button></div>}
+      <header className="order-header"><div className={laSicilia ? 'la-order-heading' : undefined}>{laSicilia && <Icon name="table"/>}<div><h2 id="order-heading">Tavolina {visibleLabel}</h2><div className="order-context"><span>{laSicilia ? (/^J[1-6]$/.test(visibleLabel) ? 'Jashtë' : 'Brenda') : positionArea(table)}</span>{laSicilia && <span>{table.capacity == null ? 'Kapacitet pa konfirmuar' : `${table.capacity} vende`}</span>}<StatusBadge dot={false} tone={tone(table.status)}>{TABLE_STATUS_LABELS[table.status]}</StatusBadge></div></div></div><Button variant="ghost" className="icon-button" aria-label="Mbyll panelin e tavolinës" onClick={close}><Icon name="close"/></Button></header>
+      {canReserve && canOrder && !view?.order && !draftLines.length && <div className="reservation-toolbar"><Button data-open-reservation disabled={tablePending || !!reservationDialog} onClick={()=>setReservationDialog({id:table.id,code:visibleLabel})}>{laSicilia && <Icon name="calendar"/>}Rezervo tavolinën</Button></div>}
       <div className="order-body" ref={orderBody}>
         {message && <div role="alert" className="form-error">{message}{(readFailed || uncertain.current.has(table.id)) && <Button onClick={() => select(table.id)}>Rifresko gjendjen</Button>}</div>}
         {!view ? <p className="order-help">{readFailed ? 'Gjendja e porosisë nuk është e disponueshme.' : 'Duke lexuar porosinë…'}</p> : <>
@@ -322,7 +324,7 @@ export function Tables({laSicilia=false,permissions}:{laSicilia?:boolean;permiss
         <div><strong>{view?.reservation ? 'Rezervim' : view && !view.order && !draftLines.length && !laSicilia ? '' : 'Totali'}</strong><strong data-order-total>{view?.order || draftLines.length ? formatMoney((view?.order?.totalCents ?? 0) + draftTotal) : '—'}</strong></div>
         <p role="status">{view?.reservation ? 'Tavolina mbahet për klientin e rezervuar.' : success || saveMessage}</p>
         {laSicilia && !view?.reservation && <Button variant="primary" className="checkout-open" data-submit-draft disabled={!draftMode || !has('orders.write') || !draftLines.length || !view || tablePending || !!tableDraft?.pending || (!tableDraft?.request && (!canMutate || !!draftIssue))} onClick={()=>void submitDraft()}><Icon name="cart"/>{tableDraft?.request && !tableDraft.pending ? 'Riprovo POROSIT' : 'POROSIT'}</Button>}
-        {!view?.reservation && <Button variant={laSicilia?'secondary':'primary'} className="checkout-open" data-open-checkout disabled={!canCheckout || !canOrder || !view?.order?.items.length || tablePending || !!checkout} onClick={() => { if (!canCheckout || !view?.order || busy.current.size || checkoutLock.current) return; checkoutLock.current = true; setSuccess(''); setCheckout({ code: positionLabel(table), order: view.order }); }}>{laSicilia && <Icon name="receipt"/>}Mbyll llogarinë</Button>}
+        {!view?.reservation && <Button variant={laSicilia?'secondary':'primary'} className="checkout-open" data-open-checkout disabled={!canCheckout || !canOrder || !view?.order?.items.length || tablePending || !!checkout} onClick={() => { if (!canCheckout || !view?.order || busy.current.size || checkoutLock.current) return; checkoutLock.current = true; setSuccess(''); setCheckout({ code: visibleLabel, order: view.order }); }}>{laSicilia && <Icon name="receipt"/>}Mbyll llogarinë</Button>}
       </footer>
     </aside>}
     </div>

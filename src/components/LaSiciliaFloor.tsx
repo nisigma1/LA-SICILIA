@@ -4,6 +4,7 @@ import { useData } from '../app/useData';
 import { TABLE_STATUS_LABELS } from '../domain/definitions';
 import { formatMoney } from '../domain/money';
 import type { TableSummary } from '../domain/types';
+import { laSiciliaPositionLabel } from '../presentation/positionLabels';
 import { DataState } from './DataState';
 import { Button } from './ui';
 
@@ -14,12 +15,12 @@ const load = () => {
 
 // Hit areas follow the table tops in the approved 1110 × 1044 map artwork.
 const tableBounds: Record<string, readonly [number, number, number, number]> = {
-  T1: [314, 43, 139, 61], T2: [691, 43, 137, 61],
+  J1: [314, 43, 139, 61], J2: [691, 43, 137, 61],
   B1: [762, 156, 137, 51], B2: [762, 240, 137, 52],
   B3: [762, 326, 137, 52], B4: [762, 414, 137, 52],
   B6: [733, 523, 167, 64], B7: [733, 612, 167, 64], B8: [733, 704, 167, 65],
-  T3: [103, 868, 130, 63], T4: [352, 868, 138, 63],
-  T5: [618, 868, 138, 63], T6: [875, 868, 135, 63],
+  J3: [103, 868, 130, 63], J4: [352, 868, 138, 63],
+  J5: [618, 868, 138, 63], J6: [875, 868, 135, 63],
 };
 
 export function LaSiciliaFloor({ tables, selected, disabled, onSelect }: {
@@ -43,7 +44,8 @@ export function LaSiciliaFloor({ tables, selected, disabled, onSelect }: {
         const table = tables.find(entry => entry.id === item.id);
         const status = table?.status;
         const stateLabel = status ? TABLE_STATUS_LABELS[status] : 'Statusi i panjohur';
-        const bounds = tableBounds[item.displayLabel];
+        const label = laSiciliaPositionLabel(item.displayLabel);
+        const bounds = tableBounds[label];
         const geometry = item.geometry!;
         const style: CSSProperties = bounds ? {
           left: `${bounds[0] / 1110 * 100}%`,
@@ -58,9 +60,9 @@ export function LaSiciliaFloor({ tables, selected, disabled, onSelect }: {
         return <Button key={item.id} className={bounds ? 'la-photo-table' : 'la-photo-table la-photo-table-extra'}
           style={style} disabled={disabled || !table?.enabled || !status}
           data-position-id={item.id} data-table-code={table?.code ?? item.displayLabel} data-status={status ?? 'UNKNOWN'}
-          aria-label={`${item.displayLabel}, ${stateLabel}`} aria-pressed={selected === item.id}
+          aria-label={`${label}, ${stateLabel}`} aria-pressed={selected === item.id}
           onClick={event => onSelect(item.id, event.currentTarget)}>
-          <strong className="la-table-name">{item.displayLabel}</strong>
+          <strong className="la-table-name">{label}</strong>
           {status !== 'FREE' && <small className="la-table-state">{stateLabel}{table?.activeOrderTotalCents != null && ` · ${formatMoney(table.activeOrderTotalCents)}`}</small>}
         </Button>;
       })}
