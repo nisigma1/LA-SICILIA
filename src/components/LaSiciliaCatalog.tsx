@@ -5,7 +5,7 @@ import { Button, Icon } from './ui';
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('sq-AL').trim();
 const foodNames = new Set(['pizza','pasta','sanduica','sanduice','sandwiches','antipasta','starter']);
-const groups = [['all','Të gjitha'],['foods','Ushqime'],['drinks','Pije'],['alcohol','Alkool']] as const;
+const groups = [['foods','Ushqime'],['drinks','Pije'],['alcohol','Alkool']] as const;
 type Group = (typeof groups)[number][0];
 function groupFor(category: Category): Group {
   const name = normalize(category.name);
@@ -21,7 +21,7 @@ export function LaSiciliaCatalog({ categories, products, disabled, blocked, onAd
   blocked(product: CatalogProduct): string | undefined;
   onAdd(product: CatalogProduct): void;
 }) {
-  const [group,setGroup] = useState<Group>('all');
+  const [group,setGroup] = useState<Group>('foods');
   const [subcategory,setSubcategory] = useState('');
   const [search,setSearch] = useState('');
   const active = categories.filter(category => category.active !== false);
@@ -30,7 +30,7 @@ export function LaSiciliaCatalog({ categories, products, disabled, blocked, onAd
   const visible = products.filter(product => {
     const category = categoryById.get(product.categoryId);
     return category && product.active && product.sellingPriceCents !== null && product.sellingPriceCents > 0
-      && (group === 'all' || groupFor(category) === group)
+      && groupFor(category) === group
       && (group !== 'foods' || !subcategory || !categoryById.has(subcategory) || product.categoryId === subcategory)
       && normalize(product.name).includes(normalize(search));
   });

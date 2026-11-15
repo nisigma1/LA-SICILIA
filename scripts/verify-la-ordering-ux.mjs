@@ -69,7 +69,9 @@ export async function verifyOrdering({ attach, openWorkspace, poll, root, pizzaC
   await click('[data-nav=inventory]');
   await click('[data-nav=tables]');
   await click(`[data-position-id="${table}"]`);
-  await click('[data-order-category=foods]');
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[aria-label="Grupet e produkteve"] button'), button => button.textContent.trim())`),
+    ['Ushqime', 'Pije', 'Alkool']);
+  assert.equal(await evaluate(`document.querySelector('[data-order-category=foods]').getAttribute('aria-pressed')`), 'true');
   await click(`[data-order-category="${pizzaCategory}"]`);
   for (const [name,,quantity] of fixtures.slice(0,3)) {
     await click(product(name));
@@ -129,7 +131,7 @@ export async function verifyOrdering({ attach, openWorkspace, poll, root, pizzaC
   await poll(evaluate, `document.querySelectorAll('[data-order-product]').length===1 && Boolean(document.querySelector(${JSON.stringify(product('Bresaola'))}))`);
   await click('[data-order-category=drinks]');
   await poll(evaluate,'document.querySelectorAll("[data-order-product]").length===0');
-  await click('[data-order-category=all]');
+  await click('[data-order-category=foods]');
   await search('');
   await poll(evaluate, `document.querySelectorAll('[data-order-product]').length >= ${fixtures.length}`);
   await click(product('Napoli'));
