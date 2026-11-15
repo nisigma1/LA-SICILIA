@@ -4,7 +4,15 @@ export const LOSS_REASONS = { DAMAGED:'I dëmtuar', EXPIRED:'I skaduar', WASTE:'
 export type ExpenseCategory = keyof typeof EXPENSE_CATEGORIES;
 export type LossReason = keyof typeof LOSS_REASONS;
 export type FinancePeriod = 'TODAY'|'WEEK'|'MONTH'|'CUSTOM'|'ALL';
-export interface FinanceQuery { period: FinancePeriod; startDate?: string; endDate?: string }
+export const SALES_SHIFTS = {morning:'Ndërrimi paradite',afternoon:'Ndërrimi masdite'} as const;
+export type SalesShift = keyof typeof SALES_SHIFTS;
+export interface FinanceQuery { period: FinancePeriod; startDate?: string; endDate?: string; shift?: SalesShift }
+export interface ShiftSalesTotal { completedOrders:number; salesCents:number }
+export interface ShiftSalesReport {
+ totals: Record<SalesShift,ShiftSalesTotal>;
+ unassigned: ShiftSalesTotal;
+ selected?: { shift:SalesShift; sales:SalesReport };
+}
 export interface ExpenseInput { requestId: string; amountCents: number; category: ExpenseCategory; occurredAt: string; description: string; note?:string; paidFromTill: boolean; expenseId?: string; expectedRevision?: string }
 export interface ExpenseRecord { id: string; revisionId: string; amountCents: number; category: ExpenseCategory; occurredAt: string; description: string; note?:string; paidFromTill: boolean|null; createdAt: string; correction: boolean }
 export interface LossInput { requestId: string; productId: string; quantity: number; reason: LossReason; note: string }
@@ -15,7 +23,7 @@ export interface CashClose extends CashComponents {id:string;sessionId:string;bu
 export interface CashPreview extends CashComponents {sessionId:string|null;startedAt:string|null;openingCents:number;expectedCents:number;fingerprint:string;lastClose:CashClose|null;differenceCents:number|null;varianceStatus:CashClose['status']|null;openOrderCount:number;events:CashEvent[]}
 export interface CashMovementInput {requestId:string;direction:'IN'|'OUT';amountCents:number;reason:string;note:string}
 export interface CashEvent {id:string;kind:'CASH_SALE_IN'|'OPERATING_EXPENSE_OUT'|'INVENTORY_SUPPLY_OUT'|'MANUAL_CASH_IN'|'MANUAL_CASH_OUT';amountCents:number;reason:string;note:string;createdAt:string}
-export interface FinanceReport {sales:SalesReport;stockLossCents:number|null;missingLossCosts:number;operatingResultCents:number|null;completeness:'COMPLETE'|'INCOMPLETE_COST_DATA';expenseCategories:{category:ExpenseCategory;amountCents:number}[];expenses:ExpenseRecord[];losses:LossRecord[];closes:CashClose[];expenseCount:number;lossCount:number;closeCount:number;startDate:string;endDate:string}
+export interface FinanceReport {sales:SalesReport;shiftSales?:ShiftSalesReport;stockLossCents:number|null;missingLossCosts:number;operatingResultCents:number|null;completeness:'COMPLETE'|'INCOMPLETE_COST_DATA';expenseCategories:{category:ExpenseCategory;amountCents:number}[];expenses:ExpenseRecord[];losses:LossRecord[];closes:CashClose[];expenseCount:number;lossCount:number;closeCount:number;startDate:string;endDate:string}
 export function localDate(date=new Date()):string { return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; }
 export function localDateTime(date=new Date()):string { return `${localDate(date)}T${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`; }
 export function validDate(value:unknown):value is string { if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false; const d=new Date(`${value}T12:00:00`);return Number.isFinite(d.getTime())&&localDate(d)===value&&value>='2000-01-01'&&value<='2100-12-31'; }

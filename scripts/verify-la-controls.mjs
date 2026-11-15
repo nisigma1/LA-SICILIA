@@ -101,6 +101,12 @@ export async function verifyControls({attach, openWorkspace, poll, record}) {
     if (period==='CUSTOM') await text('Shfaq periudhën','[data-page=reports] button');
     await ready('Boolean(document.querySelector("[data-sale-id]"))');
   }
+  await ready('document.querySelector("[data-shift-total=morning]")?.textContent.includes("6.50")');
+  await set('select[aria-label="Ndërrimi i shitjeve"]','afternoon');
+  await ready('document.querySelector("[data-cash-total]")?.textContent.includes("0.00") && !document.querySelector("[data-sale-id]")');
+  await set('select[aria-label="Ndërrimi i shitjeve"]','morning');
+  await ready('document.querySelector("[data-cash-total]")?.textContent.includes("6.50") && Boolean(document.querySelector("[data-sale-id]"))');
+  await set('select[aria-label="Ndërrimi i shitjeve"]','');
   await text('Shiko porosinë','[data-sale-id] button');
   await ready('document.querySelector("[data-sale-item]")?.textContent.includes("Artikull QA")');
   await ready('document.querySelector(".receipt-actions [role=status]")?.textContent.includes("Kuponi")');
@@ -134,24 +140,21 @@ export async function verifyControls({attach, openWorkspace, poll, record}) {
   await text('Shiko','[data-page=reports] button');
   await ready('document.querySelector("dialog[open] h2")?.textContent==="Mbyllja e ruajtur"');
   await close();
-  record('Cancel and confirm CASH; report periods, sale detail and receipt; expense create/correction/history; cash movement, close and reconciliation');
+  record('Cancel and confirm CASH; report periods and shift filters, sale detail and receipt; expense create/correction/history; cash movement, close and reconciliation');
 
   await text('Administrimi','.la-admin summary');
   await text('Cilësimet e lokalit','.la-admin button');
   await set('#business-name','LA SICILIA QA');
   await text('Ruaj emrin','[data-business-form] button');
   await ready('fox.settings.get().then(s=>s.businessName==="LA SICILIA QA")');
-  await text('Gjendja dhe diagnostika','.diagnostics summary');
-  await ready('Boolean(document.querySelector(".diagnostics[open]"))');
-  await text('Kopjo diagnostikën','.diagnostics button');
-  await ready('document.querySelector(".data-protection")?.textContent.includes("Diagnostika u kopjua.")');
-  await text('Krijo kopje lokale','.data-protection button');
-  await ready('document.querySelector(".data-protection")?.textContent.includes("Kopja u enkriptua")');
-  await text('Krijo kopje për pajisje tjetër','.data-protection button');
-  await ready('document.querySelector(".data-protection")?.textContent.includes("Kopja për rikuperim u krijua.")');
+  assert.equal(await evaluate('document.querySelectorAll(".settings-grid > section").length'), 1);
+  assert.equal(await evaluate('Boolean(document.querySelector(".readiness-panel, .data-protection"))'), false);
+  assert.equal(await evaluate('fox.data.copyDiagnostics().then(result=>result.ok)'), true);
+  assert.equal(await evaluate('fox.data.backup().then(result=>result.ok)'), true);
+  assert.equal(await evaluate('fox.data.backupPortable().then(result=>result.ok)'), true);
   await set('#business-name','Emri pas kopjes');
   await text('Ruaj emrin','[data-business-form] button');
   await ready('fox.settings.get().then(s=>s.businessName==="Emri pas kopjes")');
-  record('Local settings, diagnostics, local and portable backup buttons work');
+  record('Settings shows only the business name; diagnostics and both backup operations pass');
   return page;
 }

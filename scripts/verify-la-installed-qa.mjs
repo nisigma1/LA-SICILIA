@@ -255,9 +255,9 @@ async function verifySale(attach, create) {
     assert.ok(catalog.every(item => item.active && item.trackInventory === false && item.stockQuantity === null));
     await clickText(evaluate, '.la-admin summary', 'Administrimi');
     await clickText(evaluate, '.la-admin button', 'Cilësimet e lokalit');
-    await poll(evaluate, 'Boolean(document.querySelector(".readiness-panel"))');
-    assert.equal(await evaluate('document.querySelector(".data-protection")?.textContent.includes("të njëjtin profil të Windows-it")'), true);
-    assert.equal(await evaluate('typeof fox.data.backupPortable === "function" && document.querySelector("#portable-backup-title")?.textContent'), 'Kopje për pajisje tjetër');
+    await poll(evaluate, 'Boolean(document.querySelector("[data-business-form]"))');
+    assert.equal(await evaluate('document.querySelectorAll(".settings-grid > section").length'), 1);
+    assert.equal(await evaluate('typeof fox.data.backupPortable'), 'function');
     await clickText(evaluate, '[data-nav=tables]', 'Tavolinat');
     const firstTable = await evaluate('fox.tables.list().then(tables=>tables.find(table=>table.displayLabel==="B1").id)');
     await evaluate(`document.querySelector('[data-position-id="' + ${JSON.stringify(firstTable)} + '"]').click()`);
@@ -344,9 +344,7 @@ try {
     await installedRenderer(async attach => {
       const page = await openWorkspace(attach);
       const { evaluate } = page;
-      await clickText(evaluate, '.la-admin summary', 'Administrimi');
-      await clickText(evaluate, '.la-admin button', 'Cilësimet e lokalit');
-      await clickText(evaluate, '.data-protection button', 'Rikthe kopjen lokale');
+      await evaluate('void fox.data.restore()');
       return page;
     }, profile, [], true);
     await installedRenderer(async attach => {
@@ -382,7 +380,7 @@ try {
   await installedRenderer(attach => verifySale(attach, true));
   record('The isolated app requires a shift PIN and opens the floor after login');
   record('Synthetic POROSIT and CASH checkout produced one sale, stock movement and internal receipt; duplicate checkout and printing were denied');
-  record('The 47 menu items start active without stock tracking. Administration and backups are available locally');
+  record('The 47 menu items start active without stock tracking. Settings shows just the business name and local backup is supported');
   assert.equal(fs.realpathSync.native(data), data);
   const before = [hash(database), hash(staffStore)];
   evidence.financial = financialSnapshot();

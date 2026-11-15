@@ -4,8 +4,8 @@ import {PERMISSIONS} from '../main/permissions';
 import {enrollShiftPin, validatePinVerifier} from './staffCredential';
 
 export const shifts = [
- {id:'1d33085b-5fbb-4a71-8788-e8477ee5d101',name:'Punonjësi paradite'},
- {id:'1d33085b-5fbb-4a71-8788-e8477ee5d102',name:'Punonjësi masdite'},
+ {code:'morning',id:'1d33085b-5fbb-4a71-8788-e8477ee5d101',name:'Punonjësi paradite'},
+ {code:'afternoon',id:'1d33085b-5fbb-4a71-8788-e8477ee5d102',name:'Punonjësi masdite'},
 ] as const;
 export const shiftIds = shifts.map(shift=>shift.id);
 export const isShiftId = (id:string) => shifts.some(shift=>shift.id===id);

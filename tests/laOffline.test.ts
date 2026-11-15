@@ -12,6 +12,8 @@ import {createConfigurationService} from '../electron/database/configuration';
 import {createRepositories} from '../electron/database/repositories';
 import {createOrderService} from '../electron/database/orders';
 import {createCheckoutService} from '../electron/database/checkout';
+import {createFinanceService} from '../electron/database/finance';
+import {IPC} from '../src/types/api';
 import {createReceiptRepository} from '../electron/receipts/repository';
 import {LA_SICILIA_CATEGORY_IDS} from '../electron/main/laSicilia';
 import {accepted,independentFinance,assertCashInvariants,assertInventoryInvariants} from './support/reliability';
@@ -228,3 +230,56 @@ it('uses a non-login device authority for local operations and backup audit',asy
    .toEqual({actor_id:files.binding.deviceId,actor_name:'Pajisja lokale LA SICILIA'});
  }finally{staff.close();store.close();context.close();}
 });
+
+it('reports sales by the shift that accepted payment, including historical and bounded views',async()=>{
+ const directory=root();
+ setupOpenOfflineProfile(directory,protector);
+ const context=open(directory);
+ const db=context.database,repository=createRepositories(db),orders=createOrderService(db,repository);
+ const checkout=createCheckoutService(db,orders,{internalOnly:true});
+ const tableId=repository.listTables()[0]!.id;
+ const product=repository.listProducts().find(p=>p.name==='Margherita')!;
+ const unitPrice=product.sellingPriceCents!;
+ const add=()=>accepted(orders.addProduct({tableId,productId:product.id})).order!;
+ const payment=(order:ReturnType<typeof add>)=>({orderId:order.id,expectedRevision:order.revision});
+ const old=add();
+ accepted(checkout.completeOrder(payment(old)));
+ const staff=openQaStaff(context,{laShiftAccess:true});
+ try{
+  await staff.enrollShifts({morning:'4093',afternoon:'8615'});
+  const [morning,afternoon]=staff.list();
+  const signIn=async(id:string,pin:string)=>{
+   await new Promise(resolve=>setTimeout(resolve,1100));
+   expect(await staff.login({staffId:id,pin})).toEqual({ok:true});
+  };
+  const settle=(order:ReturnType<typeof add>)=>{
+   const input=payment(order);
+   staff.authorization.admit(IPC.completeOrder,[input]).assertCurrent();
+   return staff.authorization.execute!(IPC.completeOrder,[input],()=>checkout.completeOrder(input));
+  };
+  await signIn(morning!.id,'4093');
+  accepted(settle(add()));
+  const handedOff=add();
+  staff.logout();
+  await signIn(afternoon!.id,'8615');
+  accepted(settle(handedOff));
+  expect(settle(handedOff)).toMatchObject({ok:false,code:'ALREADY_COMPLETED'});
+  for(let i=0;i<51;i++)accepted(settle(add()));
+
+  const finance=createFinanceService(db,undefined,context.binding!.locationId);
+  const all=finance.report({period:'ALL'});
+  expect(all.sales.summary).toMatchObject({salesCents:54*unitPrice,completedOrders:54});
+  expect(all.shiftSales).toEqual({
+   totals:{morning:{salesCents:unitPrice,completedOrders:1},afternoon:{salesCents:52*unitPrice,completedOrders:52}},
+   unassigned:{salesCents:unitPrice,completedOrders:1},
+  });
+  expect(finance.report({period:'ALL',shift:'morning'}).shiftSales!.selected!.sales.recentSales).toHaveLength(1);
+  const afternoonReport=finance.report({period:'TODAY',shift:'afternoon'}).shiftSales!.selected!.sales;
+  expect(afternoonReport.summary.completedOrders).toBe(52);
+  expect(afternoonReport.recentSales).toHaveLength(50);
+  expect(afternoonReport.cashCents).toBe(52*unitPrice);
+  expect(finance.report({period:'CUSTOM',startDate:'2000-06-01',endDate:'2000-06-02'}).shiftSales!.totals.afternoon.completedOrders).toBe(0);
+  expect(()=>finance.report({period:'ALL',shift:'invalid'})).toThrow();
+  expect(()=>createFinanceService(db).report({period:'ALL',shift:'morning'})).toThrow();
+ } finally {staff.close();context.close();}
+},30000);

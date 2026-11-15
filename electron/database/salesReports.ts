@@ -3,6 +3,7 @@ import type { ReportPeriod, SalesReport } from '../../src/domain/types';
 import { type FinanceQuery, financeBounds } from '../../src/domain/finance';
 import {expenseTotals} from './financeQueries';
 import {databaseProfile} from './positions';
+import {shiftIds} from '../security/laShifts';
 
 export function reportBounds(period: ReportPeriod, now = new Date()): { start: string; end: string } {
   const start = new Date(now); start.setHours(0,0,0,0);
@@ -21,7 +22,13 @@ export function readSalesReport(db: Database.Database, input: unknown, now = new
   const bounds = reportBounds(period,now);
   return readSalesReportInBounds(db,period,bounds);
 }
-function readSalesReportInBounds(db:Database.Database,period:ReportPeriod|FinanceQuery,bounds:{start:string;end:string}):SalesReport {
+export const laCheckoutActors = `SELECT resource_id AS saleId, MIN(actor_id) AS actorId FROM operation_attributions
+ WHERE location_id=? AND action='fox:orders:complete' AND actor_id IN (?,?) AND resource_id IS NOT NULL
+ GROUP BY resource_id HAVING COUNT(DISTINCT actor_id)=1`;
+interface SaleSelection { locationId:string; actorId:string }
+export function readSalesReportInBounds(db:Database.Database,period:ReportPeriod|FinanceQuery,bounds:{start:string;end:string},selection?:SaleSelection):SalesReport {
+  const filter=selection?`AND o.id IN (SELECT saleId FROM (${laCheckoutActors}) WHERE actorId=?)`:'';
+  const args=[bounds.start,bounds.end,...(selection?[selection.locationId,...shiftIds,selection.actorId]:[])];
   const dynamic=databaseProfile(db)!=='legacy-v6';
   return db.transaction(() => {
     // A full-history range does not benefit from random date-index traversal.
@@ -36,12 +43,12 @@ function readSalesReportInBounds(db:Database.Database,period:ReportPeriod|Financ
       COALESCE(SUM(CASE WHEN p.payment_method='CARD' THEN i.quantity*i.unit_price_cents ELSE 0 END),0) AS card,
       COALESCE(SUM(CASE WHEN p.payment_method IS NULL THEN i.quantity*i.unit_price_cents ELSE 0 END),0) AS unknownPayment
       FROM ${orderSource} JOIN order_items i ON i.order_id=o.id LEFT JOIN order_payments p ON p.order_id=o.id
-      WHERE o.status='CLOSED' AND o.closed_at>=? AND o.closed_at<?`).get(bounds.start,bounds.end) as { orders: number; sales: number; cost: number; unknownCost: number; missingCostUnits: number; salesWithoutCost: number; quantity: number; cash: number; card: number; unknownPayment: number };
+      WHERE o.status='CLOSED' AND o.closed_at>=? AND o.closed_at<? ${filter}`).get(...args) as { orders: number; sales: number; cost: number; unknownCost: number; missingCostUnits: number; salesWithoutCost: number; quantity: number; cash: number; card: number; unknownPayment: number };
     // Expense dates are local YYYY-MM-DD, while completion timestamps are UTC ISO.
     const localDate = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
     const expenseStart = bounds.start === '' ? '' : localDate(bounds.start);
     const expenseEnd = bounds.end === '9999' ? '9999' : localDate(bounds.end);
-    const expense = expenseTotals(db,expenseStart,expenseEnd);
+    const expense = selection ? {total:0} : expenseTotals(db,expenseStart,expenseEnd);
     for (const value of [...Object.values(totals),expense.total]) if (!Number.isSafeInteger(value)) throw new Error('Unsafe report aggregate');
     const cost = totals.unknownCost ? null : totals.cost;
     const gross = cost === null ? null : totals.sales-cost;
@@ -52,13 +59,13 @@ function readSalesReportInBounds(db:Database.Database,period:ReportPeriod|Financ
     // their lines. The previous plan grouped every historical sale first.
     const recentSales = db.prepare(`WITH recent AS (
       SELECT id,table_id,sale_number,closed_at FROM orders o
-      WHERE status='CLOSED' AND closed_at>=? AND closed_at<?
+      WHERE status='CLOSED' AND closed_at>=? AND closed_at<? ${filter}
         AND EXISTS(SELECT 1 FROM order_items i WHERE i.order_id=o.id)
       ORDER BY closed_at DESC,id DESC LIMIT 50
     ) SELECT o.id,o.sale_number AS saleNumber,t.code AS tableCode${dynamic?',o.position_label_snapshot AS tableLabelSnapshot':''},o.closed_at AS completedAt,p.payment_method AS paymentMethod,
       SUM(i.quantity*i.unit_price_cents) AS totalCents FROM orders o JOIN cafe_tables t ON t.id=o.table_id
       JOIN order_items i ON i.order_id=o.id LEFT JOIN order_payments p ON p.order_id=o.id
-      WHERE o.id IN (SELECT id FROM recent) GROUP BY o.id ORDER BY o.closed_at DESC,o.id DESC`).all(bounds.start,bounds.end) as SalesReport['recentSales'];
+      WHERE o.id IN (SELECT id FROM recent) GROUP BY o.id ORDER BY o.closed_at DESC,o.id DESC`).all(...args) as SalesReport['recentSales'];
     if (recentSales.some(row=>!Number.isSafeInteger(row.totalCents))) throw new Error('Unsafe sale total');
     // Read immutable sale snapshots, never today's product names, prices or costs.
     const details = recentSales.length ? db.prepare(`SELECT id,order_id AS orderId,product_name_snapshot AS name,quantity,

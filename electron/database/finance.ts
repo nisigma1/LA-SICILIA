@@ -1,8 +1,9 @@
 import type Database from 'better-sqlite3';
 import {createHash,randomUUID} from 'node:crypto';
-import { EXPENSE_CATEGORIES, LOSS_REASONS, financeBounds, localDate, validDate, type CashClose, type CashInput, type CashPreview, type CashEvent, type CashMovementInput, type ExpenseInput, type ExpenseRecord, type FinanceReport, type LossInput, type LossRecord } from '../../src/domain/finance';
+import { EXPENSE_CATEGORIES, LOSS_REASONS, financeBounds, localDate, validDate, type CashClose, type CashInput, type CashPreview, type CashEvent, type CashMovementInput, type ExpenseInput, type ExpenseRecord, type FinanceReport, type FinanceQuery, type LossInput, type LossRecord } from '../../src/domain/finance';
 import type {MutationResult} from '../../src/domain/configuration';
-import {readSalesReport} from './salesReports';
+import {readSalesReportInBounds} from './salesReports';
+import {readLaShiftSales,splitSalesShift} from './laShiftReports';
 import {effectiveExpenses,mapExpense,safeMoney} from './financeQueries';
 import {logError} from '../main/logging';
 import {exactQuantity,exactQuantityCost,assertCashTotals} from './numericSafety';
@@ -16,7 +17,7 @@ function result<T>(action:()=>T):MutationResult<T> {try{return {ok:true,data:act
 const cashSelect=`SELECT id,session_id AS sessionId,business_date AS businessDate,opening_cents AS openingCents,cash_sales_cents AS cashSalesCents,cash_expenses_cents AS cashExpensesCents,supply_cents AS supplyCents,manual_in_cents AS manualInCents,manual_out_cents AS manualOutCents,expected_cents AS expectedCents,counted_cents AS countedCents,difference_cents AS differenceCents,status,created_at AS createdAt,note,fingerprint FROM cash_closes`;
 const eventSelect=`SELECT id,kind,amount_cents AS amountCents,reason,note,created_at AS createdAt FROM cash_events`;
 const lossSelect=`SELECT id,product_id AS productId,product_name_snapshot AS name,quantity,reason,note,unit_cost_cents AS unitCostCents,total_cost_cents AS totalCostCents,occurred_at AS occurredAt FROM stock_losses`;
-export function createFinanceService(db:Database.Database,clock:()=>Date=()=>new Date()) {
+export function createFinanceService(db:Database.Database,clock:()=>Date=()=>new Date(),shiftLocation?:string) {
  const expense=(id:string)=>mapExpense(db.prepare(`SELECT * FROM (${effectiveExpenses}) WHERE id=?`).get(id) as ExpenseRecord);
  function cashPreview(input:unknown):CashPreview {
   const q=requireInput(input,['openingCents','countedCents']);money(q.openingCents);if(q.countedCents!==undefined)money(q.countedCents);
@@ -34,14 +35,14 @@ export function createFinanceService(db:Database.Database,clock:()=>Date=()=>new
   })();
  }
  return {
-  report(input:unknown):FinanceReport {return db.transaction(()=>{const b=financeBounds(input,clock()),sales=readSalesReport(db,input,clock());const loss=db.prepare('SELECT COALESCE(SUM(total_cost_cents),0) AS known,COUNT(CASE WHEN total_cost_cents IS NULL THEN 1 END) AS missing,COUNT(*) AS count FROM stock_losses WHERE business_date>=? AND business_date<?').get(b.startDate,b.endDateExclusive) as {known:number;missing:number;count:number};safeMoney(loss.known);
+  report(input:unknown):FinanceReport {return db.transaction(()=>{const {period,shift}=splitSalesShift(input,shiftLocation),b=financeBounds(period,clock()),sales=readSalesReportInBounds(db,period as FinanceQuery,b);const loss=db.prepare('SELECT COALESCE(SUM(total_cost_cents),0) AS known,COUNT(CASE WHEN total_cost_cents IS NULL THEN 1 END) AS missing,COUNT(*) AS count FROM stock_losses WHERE business_date>=? AND business_date<?').get(b.startDate,b.endDateExclusive) as {known:number;missing:number;count:number};safeMoney(loss.known);
    const stockLossCents=loss.missing?null:loss.known,gross=sales.summary.grossProfitCents,operatingResultCents=gross===null||stockLossCents===null?null:safeMoney(BigInt(gross)-BigInt(sales.summary.expensesCents)-BigInt(stockLossCents));
    const expenses=(db.prepare(`SELECT * FROM (${effectiveExpenses}) WHERE expenseDate>=? AND expenseDate<? ORDER BY expenseDate DESC,occurredAt DESC,id LIMIT 100`).all(b.startDate,b.endDateExclusive) as ExpenseRecord[]).map(mapExpense);
    const expenseCount=(db.prepare(`SELECT COUNT(*) AS n FROM (${effectiveExpenses}) WHERE expenseDate>=? AND expenseDate<?`).get(b.startDate,b.endDateExclusive) as {n:number}).n;
    const closes=db.prepare(`${cashSelect} WHERE business_date>=? AND business_date<? ORDER BY business_date DESC,created_at DESC,rowid DESC LIMIT 100`).all(b.startDate,b.endDateExclusive) as CashClose[];
    const closeCount=(db.prepare('SELECT COUNT(*) AS n FROM cash_closes WHERE business_date>=? AND business_date<?').get(b.startDate,b.endDateExclusive) as {n:number}).n;
    const expenseCategories=db.prepare(`SELECT category,SUM(amountCents) AS amountCents FROM (${effectiveExpenses}) WHERE expenseDate>=? AND expenseDate<? GROUP BY category`).all(b.startDate,b.endDateExclusive) as FinanceReport['expenseCategories'];for(const e of expenseCategories)safeMoney(e.amountCents);
-   return {expenseCategories,completeness:operatingResultCents===null?'INCOMPLETE_COST_DATA' as const:'COMPLETE' as const,sales,stockLossCents,missingLossCosts:loss.missing,operatingResultCents,expenses,expenseCount,lossCount:loss.count,closes,closeCount,losses:db.prepare(`${lossSelect} WHERE business_date>=? AND business_date<? ORDER BY occurred_at DESC,id LIMIT 100`).all(b.startDate,b.endDateExclusive) as LossRecord[],startDate:b.startDate,endDate:b.endDate};
+   return {expenseCategories,...(shiftLocation?{shiftSales:readLaShiftSales(db,period as FinanceQuery,b,shiftLocation,sales,shift)}:{}),completeness:operatingResultCents===null?'INCOMPLETE_COST_DATA' as const:'COMPLETE' as const,sales,stockLossCents,missingLossCosts:loss.missing,operatingResultCents,expenses,expenseCount,lossCount:loss.count,closes,closeCount,losses:db.prepare(`${lossSelect} WHERE business_date>=? AND business_date<? ORDER BY occurred_at DESC,id LIMIT 100`).all(b.startDate,b.endDateExclusive) as LossRecord[],startDate:b.startDate,endDate:b.endDate};
   })();},
   expenseHistory(input:unknown):ExpenseRecord[] {text(input,200);return (db.prepare(`SELECT expense_id AS id,id AS revisionId,amount_cents AS amountCents,category,occurred_at AS occurredAt,description,note,paid_from_till AS paidFromTill,created_at AS createdAt,previous_revision_id IS NOT NULL AS correction FROM expense_revisions WHERE expense_id=? ORDER BY rowid`).all(input) as ExpenseRecord[]).map(mapExpense);},
   saveExpense(input:unknown):MutationResult<ExpenseRecord> {return result(()=>{
