@@ -47,6 +47,16 @@ export function Tables({laSicilia=false,permissions}:{laSicilia?:boolean;permiss
   const uncertain = useRef(new Set<string>());
   const opener = useRef<HTMLElement | null>(null);
   const orderBody = useRef<HTMLDivElement | null>(null);
+  const [orderShare, setOrderShare] = useState<number>();
+  const resizeListeners = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => resizeListeners.current?.abort(), []);
+  function resizeOrder(change: number, height: number) {
+    const body = orderBody.current;
+    if (!body) return;
+    const style = getComputedStyle(body);
+    const available = body.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    if (available > 0) setOrderShare(Math.round(Math.max(15, Math.min(70, (height + change) / available * 100))));
+  }
   const initialSelection = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   function close() { if (checkoutLock.current) return; current.current = undefined; epoch.current++; setSelected(undefined); setView(undefined); setMessage(''); opener.current?.focus(); }
@@ -207,6 +217,14 @@ export function Tables({laSicilia=false,permissions}:{laSicilia?:boolean;permiss
   const visibleProducts = catalog.data?.filter(product => product.active && product.categoryId === category);
   const saveState = tablePending ? 'pending' : message ? 'error' : !view ? 'loading' : view.order ? 'saved' : 'empty';
   const saveMessage = { pending: 'Duke ruajtur…', error: 'Kontrollo gjendjen e porosisë.', loading: 'Duke lexuar porosinë…', saved: '', empty: '' }[saveState];
+  const savedOrder = table && view && <section className="current-order" aria-label="Porosia"><h3>{laSicilia ? 'Porosia e ruajtur' : 'Porosia'}</h3>
+    {!view.order ? <div className="order-empty"><p>S’ka porosi.</p><small>Zgjidh një produkt.</small></div> : view.order.items.map(item => {
+      const key = `${table.id}:item:${item.id}`;
+      const disabled = !canMutate || pending.includes(key) || !!tableDraft?.request;
+      const input = { tableId: table.id, itemId: item.id };
+      return <div className="order-item" key={item.id} data-order-item={item.id}><div className="order-item-name"><strong>{item.name}</strong><small>{formatMoney(item.unitPriceCents)} / njësi</small></div><div className="order-item-controls"><div className="quantity-control"><Button className="icon-button" disabled={disabled || item.quantity === 1} aria-label={`Ul sasinë e ${item.name}`} onClick={() => run(key, () => window.fox.orders.decrementItem(input))}><Icon name="minus"/></Button><span data-order-quantity>{item.quantity}</span><Button className="icon-button" disabled={disabled} aria-label={`Rrit sasinë e ${item.name}`} onClick={() => run(key, () => window.fox.orders.incrementItem(input))}><Icon name="plus"/></Button></div><strong>{formatMoney(item.lineTotalCents)}</strong><Button variant="ghost" className="icon-button remove-item" disabled={disabled} aria-label={`Hiq ${item.name}`} onClick={() => run(key, () => window.fox.orders.removeItem(input))}><Icon name="trash"/></Button></div></div>;
+    })}
+  </section>;
   return <div data-page="tables" className={selected ? 'pos-selected' : ''}>
     {header}
     <div className="pos-layout"><div className="board-scroll">{laSicilia?<LaSiciliaFloor tables={data} selected={selected} onSelect={select} disabled={!!checkout||!!reservationDialog||!!pending.length}/>:data.some(t=>t.profile)||context.data?.profile.startsWith('dynamic-')?<DynamicFloor tables={data} selected={selected} onSelect={select} onEditing={close} onAreaChange={close} onRefresh={refresh} disabled={!!checkout||!!reservationDialog||!!pending.length}/>:<RealFloorPlan tables={data} selected={selected} onSelect={select}/>}</div>
@@ -232,37 +250,71 @@ export function Tables({laSicilia=false,permissions}:{laSicilia?:boolean;permiss
               ? <DataState error={catalog.error || categories.error} retry={()=>{catalog.retry();categories.retry();}}/>
               : <LaSiciliaCatalog key={table.id} categories={categories.data} products={catalog.data} disabled={!canMutate || tablePending || !!tableDraft?.request} blocked={product=>unavailable(product,1)} onAdd={addToDraft}/>}
             {!draftMode && <p className="order-help">Ruajtja e draftit nuk është e disponueshme për këtë profil.</p>}
-            {!!draftLines.length && <section className="current-order" aria-label="Drafti i porosisë"><h3>Drafti i porosisë</h3>
-              {draftLines.map(line => {
-                const product = catalog.data?.find(item=>item.id===line.productId);
-                const locked = !has('orders.write') || tablePending || !!tableDraft?.request;
-                return <div className="order-item" key={line.productId} data-draft-product={line.productId}>
-                  <div className="order-item-name"><strong>{line.name}</strong><small>{formatMoney(line.expectedUnitPriceCents)} / njësi</small></div>
-                  <div className="order-item-controls"><div className="quantity-control">
-                    <Button className="icon-button" disabled={locked} aria-label={`Ul sasinë e ${line.name} në draft`} onClick={()=>drafts?.adjust(table.id,line.productId,-1)}><Icon name="minus"/></Button>
-                    <span>{line.quantity}</span>
-                    <Button className="icon-button" disabled={locked || !canMutate || !product || !!unavailable(product,1) || line.quantity>=999} aria-label={`Rrit sasinë e ${line.name} në draft`} onClick={()=>drafts?.adjust(table.id,line.productId,1)}><Icon name="plus"/></Button>
-                  </div><strong>{formatMoney(line.quantity * line.expectedUnitPriceCents)}</strong>
-                  <Button variant="ghost" className="icon-button remove-item" disabled={locked} aria-label={`Hiq ${line.name} nga drafti`} onClick={()=>drafts?.adjust(table.id,line.productId,-line.quantity)}><Icon name="trash"/></Button></div>
-                </div>;
-              })}
-              {draftIssue && <p role="status" className="price-review">{draftIssue}</p>}
-            </section>}
-          </> : <section className="product-browser" aria-label="Shto produkte në porosi">
+            {(draftLines.length > 0 || view.order) && <>
+              <div className="la-order-resize" role="separator" aria-orientation="horizontal"
+                aria-label="Rregullo hapësirën e porosisë" aria-controls="la-order-sections"
+                aria-valuemin={15} aria-valuemax={70} aria-valuenow={orderShare ?? 48}
+                title="Tërhiq lart ose poshtë për të rregulluar hapësirën" tabIndex={0}
+                onPointerDown={event => {
+                  if (event.button !== 0 || !event.isPrimary) return;
+                  const order = event.currentTarget.nextElementSibling;
+                  if (!order) return;
+                  event.currentTarget.focus();
+                  resizeListeners.current?.abort();
+                  const listeners = new AbortController();
+                  resizeListeners.current = listeners;
+                  const options = { signal: listeners.signal };
+                  const { clientY, pointerId } = event;
+                  const height = order.getBoundingClientRect().height;
+                  window.addEventListener('pointermove', move => {
+                    if (move.pointerId === pointerId && order.isConnected) resizeOrder(clientY - move.clientY, height);
+                  }, options);
+                  const stop = (end: PointerEvent) => {
+                    if (end.pointerId === pointerId) listeners.abort();
+                  };
+                  window.addEventListener('pointerup', stop, options);
+                  window.addEventListener('pointercancel', stop, options);
+                  window.addEventListener('blur', () => listeners.abort(), options);
+                  event.preventDefault();
+                }}
+                onKeyDown={event => {
+                  const order = event.currentTarget.nextElementSibling;
+                  if (!order || !['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+                  event.preventDefault();
+                  if (event.key === 'Home' || event.key === 'End') setOrderShare(event.key === 'Home' ? 15 : 70);
+                  else resizeOrder(event.key === 'ArrowUp' ? 24 : -24, order.getBoundingClientRect().height);
+                }}>↕</div>
+              <div id="la-order-sections" className="la-order-sections" role="region"
+                aria-label="Rreshtat e porosisë" tabIndex={0}
+                style={orderShare === undefined ? undefined : { flexBasis: `${orderShare}%`, maxHeight: 'none' }}>
+                {!!draftLines.length && <section className="current-order" aria-label="Drafti i porosisë"><h3>Drafti i porosisë</h3>
+                  {draftLines.map(line => {
+                    const product = catalog.data?.find(item=>item.id===line.productId);
+                    const locked = !has('orders.write') || tablePending || !!tableDraft?.request;
+                    return <div className="order-item" key={line.productId} data-draft-product={line.productId}>
+                      <div className="order-item-name"><strong>{line.name}</strong><small>{formatMoney(line.expectedUnitPriceCents)} / njësi</small></div>
+                      <div className="order-item-controls"><div className="quantity-control">
+                        <Button className="icon-button" disabled={locked} aria-label={`Ul sasinë e ${line.name} në draft`} onClick={()=>drafts?.adjust(table.id,line.productId,-1)}><Icon name="minus"/></Button>
+                        <span>{line.quantity}</span>
+                        <Button className="icon-button" disabled={locked || !canMutate || !product || !!unavailable(product,1) || line.quantity>=999} aria-label={`Rrit sasinë e ${line.name} në draft`} onClick={()=>drafts?.adjust(table.id,line.productId,1)}><Icon name="plus"/></Button>
+                      </div><strong>{formatMoney(line.quantity * line.expectedUnitPriceCents)}</strong>
+                      <Button variant="ghost" className="icon-button remove-item" disabled={locked} aria-label={`Hiq ${line.name} nga drafti`} onClick={()=>drafts?.adjust(table.id,line.productId,-line.quantity)}><Icon name="trash"/></Button></div>
+                    </div>;
+                  })}
+                  {draftIssue && <p role="status" className="price-review">{draftIssue}</p>}
+                </section>}
+                {view.order && savedOrder}
+              </div>
+            </>}
+          </> : <><section className="product-browser" aria-label="Shto produkte në porosi">
           <div className="order-categories" style={window.fox.categories?{gridTemplateColumns:'repeat(auto-fit,minmax(96px,1fr))',maxHeight:160,overflowY:'auto',overflowX:'hidden'}:undefined} role="group" aria-label="Kategoritë e produkteve">{categories.data?.filter(c=>c.active!==false).map(item => <Button key={item.id} variant="ghost" style={window.fox.categories?{whiteSpace:'normal',overflowWrap:'anywhere',height:'auto',minHeight:40}:undefined} aria-pressed={item.id === category} data-order-category={item.id} onClick={() => setCategory(item.id)}>{item.name}</Button>)}</div>
           {!catalog.data ? <DataState error={catalog.error} retry={catalog.retry}/> : !visibleProducts?.length ? <p className="order-category-empty">Nuk ka produkte aktive në këtë kategori.</p> : <div className="order-products">{visibleProducts.map(product => {
             const key = `${table.id}:product:${product.id}`;
             return <Button key={product.id} className={`order-product${product.sellingPriceCents === null ? ' unpriced-product' : ''}`} data-order-product={product.id} title={product.sellingPriceCents === null ? 'Pa çmim. Vendos çmimin te Stoku.' : product.trackInventory === null ? 'Zgjidh Po ose Jo te Stoku.' : product.trackInventory === true && product.stockQuantity === null ? 'Vendos stokun përmes furnizimit te Stoku.' : product.trackInventory === true && product.stockQuantity! <= 0 ? 'Pa stok. Shto furnizim te Stoku.' : undefined} disabled={!canMutate || product.trackInventory === null || (product.trackInventory === true && (product.stockQuantity === null || product.stockQuantity <= 0)) || product.sellingPriceCents === null || pending.includes(key)} onClick={() => run(key, () => window.fox.orders.addProduct({ tableId: table.id, productId: product.id }))}><span title={product.name.length > 18 ? product.name : undefined}>{product.name}</span><small>{pending.includes(key) ? 'Duke shtuar…' : product.sellingPriceCents === null ? 'Pa çmim' : product.trackInventory === null ? 'Konfiguro stokun' : product.trackInventory === true && product.stockQuantity === null ? 'Stok pa vendosur' : product.trackInventory === true && product.stockQuantity! <= 0 ? 'Pa stok' : product.sellingPriceCents === null ? 'Pa çmim' : formatMoney(product.sellingPriceCents)}</small></Button>;
           })}</div>}
-          </section>}
-          {(!laSicilia || view.order) && <section className="current-order" aria-label="Porosia"><h3>{laSicilia ? 'Porosia e ruajtur' : 'Porosia'}</h3>
-            {!view.order ? <div className="order-empty"><p>S’ka porosi.</p><small>Zgjidh një produkt.</small></div> : view.order.items.map(item => {
-              const key = `${table.id}:item:${item.id}`;
-              const disabled = !canMutate || pending.includes(key) || !!tableDraft?.request;
-              const input = { tableId: table.id, itemId: item.id };
-              return <div className="order-item" key={item.id} data-order-item={item.id}><div className="order-item-name"><strong>{item.name}</strong><small>{formatMoney(item.unitPriceCents)} / njësi</small></div><div className="order-item-controls"><div className="quantity-control"><Button className="icon-button" disabled={disabled || item.quantity === 1} aria-label={`Ul sasinë e ${item.name}`} onClick={() => run(key, () => window.fox.orders.decrementItem(input))}><Icon name="minus"/></Button><span data-order-quantity>{item.quantity}</span><Button className="icon-button" disabled={disabled} aria-label={`Rrit sasinë e ${item.name}`} onClick={() => run(key, () => window.fox.orders.incrementItem(input))}><Icon name="plus"/></Button></div><strong>{formatMoney(item.lineTotalCents)}</strong><Button variant="ghost" className="icon-button remove-item" disabled={disabled} aria-label={`Hiq ${item.name}`} onClick={() => run(key, () => window.fox.orders.removeItem(input))}><Icon name="trash"/></Button></div></div>;
-            })}
-          </section>}
+          </section>
+          {savedOrder}
+          </>}
           </>}
         </>}
       </div>

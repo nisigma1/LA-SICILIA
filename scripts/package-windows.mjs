@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {signingConfiguration} from './signing-config.mjs';
 const builder=JSON.parse(fs.readFileSync('electron-builder.json','utf8'));
 if(builder.appId==='com.malerastudio.lasicilia.pos') {
-  if(process.argv.slice(2).length!==1||process.argv[2]!=='--qa') throw Error('LA SICILIA official packaging requires separate release approval. Only isolated --qa packaging is enabled.');
+  if(process.argv.slice(2).length!==1||!['--qa','--acceptance'].includes(process.argv[2])) throw Error('Use --qa or --acceptance for LA SICILIA. Both packages are unsigned.');
   await import('./package-la-installer-qa.mjs');
   process.exit(0);
 }

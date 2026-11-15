@@ -8,8 +8,11 @@ import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as wait } from 'node:timers/promises';
 import { createQaDirectory } from './qa-directory.mjs';
+import { verifyOrdering } from './verify-la-ordering-ux.mjs';
 
 const sourceQa = process.argv[2] === '--electron';
+const confirmedMenu = JSON.parse(fs.readFileSync(new URL('../docs/catalog/la-sicilia-menu.json', import.meta.url), 'utf8'));
+const orderingQa = sourceQa && process.argv.includes('--ordering-ux');
 const electron = sourceQa ? (await import('electron')).default : undefined;
 const portableQa = sourceQa && process.argv.includes('--recovery');
 const newProfile = () => createQaDirectory('la-installer', { native: true });
@@ -18,31 +21,40 @@ const recoveryFiles = portableQa ? createQaDirectory('la-recovery', { native: tr
 if (recoveryFiles) for (const name of ['archive', 'key']) fs.mkdirSync(path.join(recoveryFiles, name));
 const root = sourceQa ? path.resolve('outputs/la-offline', path.basename(profile)) : fs.realpathSync.native(path.resolve(process.argv[2] ?? 'release'));
 let manifest;
+let acceptance = false;
 if (sourceQa) fs.mkdirSync(root, { recursive: true });
 else {
   const release = fs.realpathSync.native('release');
   assert.equal(path.dirname(root), release, 'Use a direct child of the local release directory');
-  assert.match(path.basename(root), /^la-installer-qa-[a-z0-9]+$/i);
-  manifest = JSON.parse(fs.readFileSync(path.join(root, 'la-installer-qa.json'), 'utf8'));
-  assert.equal(manifest.edition, 'la-sicilia-offline-installer-qa');
-  assert.match(manifest.artifact, /^LA-SICILIA-MALERA-POS-QA-Setup-[0-9A-Za-z.-]+-x64\.exe$/);
+  assert.match(path.basename(root), /^la-installer-(?:qa|acceptance)-[a-z0-9]+$/i);
+  acceptance = path.basename(root).startsWith('la-installer-acceptance-');
+  if (acceptance) {
+    assert.ok(process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted',
+      'Acceptance installer smoke test requires a clean GitHub-hosted Windows runner');
+  }
+  const flavor = acceptance ? 'acceptance' : 'qa';
+  manifest = JSON.parse(fs.readFileSync(path.join(root, `la-installer-${flavor}.json`), 'utf8'));
+  assert.equal(manifest.edition, acceptance ? 'la-sicilia-offline-acceptance' : 'la-sicilia-offline-installer-qa');
+  assert.match(manifest.artifact, acceptance ? /^LA-SICILIA-MALERA-POS-Setup-[0-9A-Za-z.-]+-x64\.exe$/ : /^LA-SICILIA-MALERA-POS-QA-Setup-[0-9A-Za-z.-]+-x64\.exe$/);
   assert.match(manifest.installerGuid, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
 }
 const hash = filename => createHash('sha256').update(fs.readFileSync(filename)).digest('hex');
 const installer = manifest && path.join(root, manifest.artifact);
 if (installer) assert.equal(hash(installer), manifest.sha256, 'Unexpected QA artifact');
 const install = path.join(profile, 'application');
-const data = path.join(profile, 'offline-v1');
+const profileRoot = acceptance ? path.join(fs.realpathSync.native(process.env.APPDATA), 'LA SICILIA MALERA POS') : profile;
+if (acceptance) assert.ok(!fs.existsSync(profileRoot), 'Acceptance profile must start fresh');
+const data = path.join(profileRoot, 'offline-v1');
 const database = path.join(data, 'profile-v1', 'fox.sqlite');
 const staffStore = path.join(data, 'profile-v1', 'fox-staff-security.sqlite');
-const exe = path.join(install, 'LA SICILIA MALERA POS QA.exe');
+const exe = path.join(install, acceptance ? 'LA SICILIA MALERA POS.exe' : 'LA SICILIA MALERA POS QA.exe');
 const unpacked = path.join(root, 'win-unpacked', path.basename(exe));
 const registry = `HKCU\\Software\\${manifest?.installerGuid}`;
 const env = { ...process.env };
 for (const key of Object.keys(env)) if (/^(FOX_|LA_INSTALLER_|ELECTRON_RUN_AS_NODE$|NODE_OPTIONS$)/i.test(key)) delete env[key];
-env.LA_INSTALLER_QA_ROOT = profile;
+if (!acceptance) env.LA_INSTALLER_QA_ROOT = profile;
 const checks = [];
-const evidence = { installer: manifest, checks, profile, physicalDeviceAcceptance: 'NOT RUN', mode: sourceQa ? 'Stock Electron with isolated offline QA build' : 'Installed QA artifact' };
+const evidence = { installer: manifest, checks, profile, physicalDeviceAcceptance: 'NOT RUN', mode: sourceQa ? 'Stock Electron with isolated offline QA build' : acceptance ? 'Installed acceptance artifact' : 'Installed QA artifact' };
 const record = value => { checks.push(value); console.log('PASS:', value); };
 const resultFile = path.join(root, sourceQa ? 'electron-qa-evidence.json' : 'installed-qa-evidence.json');
 const reg = () => spawnSync('reg.exe', ['query', registry, '/v', 'InstallLocation'], { windowsHide: true, encoding: 'utf8', timeout: 10000 });
@@ -83,7 +95,7 @@ async function installedRenderer(visit, profileRoot = profile, launchArgs = []) 
   });
   const entry = portableQa ? path.resolve('scripts/la-recovery-electron-qa.cjs') : '.';
   const child = spawn(sourceQa ? electron : exe, [`--remote-debugging-port=${port}`, ...(sourceQa ? [entry] : []), ...launchArgs], {
-    env: { ...env, LA_INSTALLER_QA_ROOT: profileRoot, ...(recoveryFiles ? { LA_RECOVERY_QA_FILES: recoveryFiles } : {}) },
+    env: { ...env, ...(!acceptance ? { LA_INSTALLER_QA_ROOT: profileRoot } : {}), ...(recoveryFiles ? { LA_RECOVERY_QA_FILES: recoveryFiles } : {}) },
     windowsHide: true, stdio: ['ignore','ignore','pipe'],
   });
   let stderr = '';
@@ -126,7 +138,9 @@ async function installedRenderer(visit, profileRoot = profile, launchArgs = []) 
       socket.send(JSON.stringify({ id, method, params }));
     });
     const evaluate = async expression => {
-      const result = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      const result = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }).catch(error => {
+        throw Error(` ()`, { cause: error });
+      });
       assert.ok(!result.exceptionDetails, 'QA renderer evaluation failed');
       return result.result.value;
     };
@@ -194,10 +208,13 @@ async function verifySale(attach, create) {
   const name = JSON.stringify(syntheticName), category = JSON.stringify(pizzaCategory);
   if (create) {
     assert.equal(await evaluate('fox.settings.get().then(settings=>settings.businessName)'), 'LA SICILIA');
-    assert.deepEqual(await evaluate('fox.products.list()'), []);
+    const catalog = await evaluate('fox.products.list()');
+    const catalogKey = ({name, categoryId, sellingPriceCents}) => JSON.stringify([name,categoryId,sellingPriceCents]);
+    assert.deepEqual(catalog.map(catalogKey).sort(), confirmedMenu.items.map(catalogKey).sort());
+    assert.ok(catalog.every(item => item.active && item.trackInventory === false && item.stockQuantity === null));
     await clickText(evaluate, '.la-admin summary', 'Administrimi');
     await clickText(evaluate, '.la-admin button', 'Cilësimet e lokalit');
-    await poll(evaluate, 'document.querySelector(".readiness-panel")?.textContent.includes("Nuk ka produkte aktive.")');
+    await poll(evaluate, 'Boolean(document.querySelector(".readiness-panel"))');
     assert.equal(await evaluate('document.querySelector(".data-protection")?.textContent.includes("të njëjtin profil të Windows-it")'), true);
     assert.equal(await evaluate('typeof fox.data.backupPortable === "function" && document.querySelector("#portable-backup-title")?.textContent'), 'Kopje për pajisje tjetër');
     await clickText(evaluate, '[data-nav=tables]', 'Tavolinat');
@@ -205,7 +222,8 @@ async function verifySale(attach, create) {
     await evaluate(`document.querySelector('[data-position-id="' + ${JSON.stringify(firstTable)} + '"]').click()`);
     await clickText(evaluate, '[data-order-category=foods]', 'Ushqime');
     assert.deepEqual(await evaluate('[...document.querySelectorAll(".la-subcategories button")].map(button=>button.textContent.trim())'), ['Pizza','Pasta','Sanduiça','Antipasta']);
-    assert.equal(await evaluate('document.querySelectorAll("[data-order-product]").length'), 0);
+    const foodCount = confirmedMenu.items.filter(item => /6080[1-4]$/.test(item.categoryId)).length;
+    assert.equal(await evaluate('document.querySelectorAll("[data-order-product]").length'), foodCount);
     assert.equal(await evaluate(`(async () => {
       if (!(await fox.categories.list()).some(category => category.id === ${category})) return false;
       const result = await fox.products.importMenu({requestId:crypto.randomUUID(),items:[{name:${name},categoryId:${category},sellingPriceCents:650}]});
@@ -278,10 +296,26 @@ try {
     installVersion();
     record('Per-user install and registered QA path match the unpacked QA executable');
   }
+  if (orderingQa) {
+    const runOrdering = restart => installedRenderer(attach => verifyOrdering({ attach, openWorkspace, poll, root, pizzaCategory, restart }));
+    await runOrdering(false);
+    await runOrdering(true);
+    const db = new DatabaseSync(database, { readOnly: true });
+    try {
+      assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+      assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+      assert.equal(db.prepare("SELECT count(*) AS n FROM order_payments WHERE payment_method='CASH'").get().n, 1);
+      assert.equal(db.prepare('SELECT count(*) AS n FROM receipt_documents').get().n, 1);
+    } finally { db.close(); }
+    record('Ordering layout at 3 resolutions, draft and saved orders, single CASH sale, restart and SQLite integrity');
+    console.log('Screenshots:', root);
+    fs.writeFileSync(resultFile, JSON.stringify(evidence, null, 2) + '\n');
+    process.exit(0);
+  }
   await installedRenderer(attach => verifySale(attach, true));
   record('Offline app opened its map directly without names, PIN or login');
   record('Synthetic POROSIT and CASH checkout produced one sale, stock movement and internal receipt; duplicate checkout and printing were denied');
-  record('Empty catalog shows LA SICILIA and the four food categories. Administration and backups are available locally');
+  record('The 47 menu items start active without stock tracking. Administration and backups are available locally');
   assert.equal(fs.realpathSync.native(data), data);
   const before = [hash(database), hash(staffStore)];
   evidence.financial = financialSnapshot();

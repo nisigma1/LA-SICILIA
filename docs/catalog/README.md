@@ -4,4 +4,4 @@
 
 Çmimet janë në cent. Për Bresaola është përdorur 7,50 € nga fotografia e dërguar e menysë së shtypur. Pronari konfirmoi çmimin 9,40 € për Pizza Sicilia.
 
-Importi ruan çmimet dhe i lë artikujt fillimisht joaktivë. Sipas vendimit të pronarit, aktivizo këta artikuj me «Ndjek stokun: Jo». Gjendja fillestare mbetet e papërcaktuar. Përdor të njëjtin skedar nëse importi duhet riprovuar. Ky katalog nuk përfshin databazë apo të dhëna shitjesh dhe nuk importohet automatikisht gjatë instalimit.
+Importi ruan çmimet dhe i lë artikujt fillimisht joaktivë. Sipas vendimit të pronarit, aktivizo këta artikuj me «Ndjek stokun: Jo». Gjendja fillestare mbetet e papërcaktuar. Përdor të njëjtin skedar nëse importi duhet riprovuar. Gjatë hapjes së parë të një profili LA SICILIA pa PIN, artikujt me çmim të konfirmuar aktivizohen automatikisht pa ndjekje stoku. Profilet ekzistuese ruajnë katalogun dhe historikun e tyre.

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       installer:
-        description: Test the unsigned QA installer on an isolated Windows runner
+        description: Build and test the unsigned LA SICILIA acceptance installer
         type: boolean
         default: false
 permissions:
@@ -35,7 +35,7 @@ jobs:
           path: outputs/la-offline/fox-qa-la-installer-*/*
           if-no-files-found: ignore
           retention-days: 14
-  installer-qa:
+  installer-acceptance:
     if: github.ref == 'refs/heads/codex/la-sicilia' && github.event_name == 'workflow_dispatch' && inputs.installer
     runs-on: windows-2022
     timeout-minutes: 30
@@ -48,17 +48,17 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npm run package:win -- --qa
+      - run: npm run package:win -- --acceptance
       - name: Install, restart, uninstall and reinstall with synthetic data
         id: installer-test
         shell: pwsh
         run: |
-          $manifest = @(Get-ChildItem release -Recurse -Filter la-installer-qa.json)
-          if ($manifest.Count -ne 1) { throw 'Expected exactly one QA manifest' }
+          $manifest = @(Get-ChildItem release -Recurse -Filter la-installer-acceptance.json)
+          if ($manifest.Count -ne 1) { throw 'Expected exactly one acceptance manifest' }
           $package = Get-Content -LiteralPath $manifest[0].FullName -Raw | ConvertFrom-Json
-          $exe = @(Get-ChildItem release -Recurse -File -Filter 'LA-SICILIA-MALERA-POS-QA-Setup-*.exe')
+          $exe = @(Get-ChildItem release -Recurse -File -Filter 'LA-SICILIA-MALERA-POS-Setup-*.exe')
           if ($exe.Count -ne 1 -or $exe[0].DirectoryName -ne $manifest[0].DirectoryName -or
-              $exe[0].Name -cne $package.artifact) { throw 'Expected exactly one installer matching the QA manifest' }
+              $exe[0].Name -cne $package.artifact) { throw 'Expected exactly one installer matching the acceptance manifest' }
 
           $head = (git rev-parse HEAD).Trim()
           $hash = (Get-FileHash -LiteralPath $exe[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -73,7 +73,7 @@ jobs:
           if ($evidence.passed -ne $true -or $evidence.installer.artifact -cne $exe[0].Name -or
               $evidence.installer.sha256 -ne $hash -or $evidence.installer.provenance.head -ne $head -or
               (Get-FileHash -LiteralPath $exe[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) {
-            throw 'Successful QA evidence or post-test installer checksum mismatch'
+            throw 'Successful installation evidence or post-test installer checksum mismatch'
           }
 
           $checksum = "$($exe[0].FullName).sha256"
@@ -82,11 +82,11 @@ jobs:
           "checksum=$checksum" >> $env:GITHUB_OUTPUT
           "manifest=$($manifest[0].FullName)" >> $env:GITHUB_OUTPUT
           "evidence=$evidencePath" >> $env:GITHUB_OUTPUT
-      - name: Preserve the verified unsigned QA installer
+      - name: Preserve the verified unsigned installer
         if: success() && steps.installer-test.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: la-sicilia-verified-unsigned-qa-installer
+          name: la-sicilia-windows-x64-installer
           path: |
             ${{ steps.installer-test.outputs.exe }}
             ${{ steps.installer-test.outputs.checksum }}
@@ -99,9 +99,9 @@ jobs:
         with:
           name: la-sicilia-installer-evidence
           path: |
-            release/la-installer-qa-*/la-installer-qa.json
-            release/la-installer-qa-*/installed-qa-evidence.json
-            release/la-installer-qa-*/signature-verification.json
-            release/la-installer-qa-*/build-source-inventory.json
+            release/la-installer-acceptance-*/la-installer-acceptance.json
+            release/la-installer-acceptance-*/installed-qa-evidence.json
+            release/la-installer-acceptance-*/signature-verification.json
+            release/la-installer-acceptance-*/build-source-inventory.json
           if-no-files-found: ignore
           retention-days: 14

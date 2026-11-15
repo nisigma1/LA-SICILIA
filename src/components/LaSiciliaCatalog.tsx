@@ -34,7 +34,7 @@ export function LaSiciliaCatalog({ categories, products, disabled, blocked, onAd
       && (group !== 'foods' || !subcategory || !categoryById.has(subcategory) || product.categoryId === subcategory)
       && normalize(product.name).includes(normalize(search));
   });
-  return <section className="product-browser la-product-browser" aria-label="Katalogu i porosisë">
+  return <section className="la-product-browser" aria-label="Katalogu i porosisë">
     <div className="la-category-tabs" role="group" aria-label="Grupet e produkteve">
       {groups.map(([id,label]) => <Button key={id} variant="ghost" aria-pressed={group===id} data-order-category={id} onClick={()=>{setGroup(id);setSubcategory('');}}>{label}</Button>)}
     </div>
@@ -42,7 +42,7 @@ export function LaSiciliaCatalog({ categories, products, disabled, blocked, onAd
       {foodCategories.map(category => <Button key={category.id} variant="ghost" aria-pressed={category.id===subcategory} data-order-category={category.id} onClick={()=>setSubcategory(previous=>previous===category.id?'':category.id)}>{category.name}</Button>)}
     </div>}
     <label className="search-control"><Icon name="search"/><span className="sr-only">Kërko produkt në porosi</span><input type="search" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Kërko produkt…"/></label>
-    <div className="la-product-list">
+    <div className="la-product-list" role="region" aria-label="Lista e produkteve" tabIndex={0}>
       {visible.length ? visible.map(product => {
         const reason = blocked(product);
         return <div key={product.id} className="la-product-row">

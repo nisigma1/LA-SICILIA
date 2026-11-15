@@ -2,6 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import Database from 'better-sqlite3';
+import confirmedMenu from '../../docs/catalog/la-sicilia-menu.json';
+import {createConfigurationService} from '../database/configuration';
+import {createMenuImport} from '../database/menuImport';
+import {createRepositories} from '../database/repositories';
 import {migrations} from '../database/migrations';
 import {dynamicMigrationSql,registerDynamicFunctions} from '../database/dynamicSchema';
 import {restorationMigrationSql} from '../database/schema8';
@@ -70,7 +74,7 @@ function readDatabaseProof(filename:string,binding:OperationalDatabaseBinding):s
 function verifyDatabase(filename:string,key:Buffer,binding:OperationalDatabaseBinding){
  verify(key,'LA_OFFLINE_DATABASE_V1',binding,readDatabaseProof(filename,binding));
 }
-function initializeDatabase(file:string,binding:OperationalDatabaseBinding,key:Buffer){
+function initializeDatabase(file:string,binding:OperationalDatabaseBinding,key:Buffer,includeMenu:boolean){
  const d=new Database(file);
  try{
   registerDynamicFunctions(d);d.pragma('synchronous=FULL');d.pragma('recursive_triggers=ON');
@@ -80,6 +84,16 @@ function initializeDatabase(file:string,binding:OperationalDatabaseBinding,key:B
    for(const item of chain){d.exec(item.sql);d.prepare('INSERT INTO schema_migrations VALUES (?,?)').run(item.version,new Date().toISOString());}
    d.prepare('INSERT INTO settings VALUES (?,?)').run(LOCAL_BINDING_SETTING,JSON.stringify(databaseProof(key,binding)));
    seedLaSiciliaDatabase(d);
+   if(includeMenu){
+    const repositories=createRepositories(d);
+    const configuration=createConfigurationService(d,repositories,true);
+    const result=createMenuImport(d,configuration)(confirmedMenu);
+    if(!result.ok)throw Error('LA_SICILIA_MENU_IMPORT_FAILED');
+    for(const product of repositories.listProducts()){
+     if(product.sellingPriceCents===null)continue;
+     if(!configuration.updateProduct({...product,trackInventory:false,active:true}).ok)throw Error('LA_SICILIA_MENU_ACTIVATION_FAILED');
+    }
+   }
    inspectDatabase(d,true,'dynamic-v11');
   }).immediate();
  }finally{d.close();}
@@ -141,7 +155,7 @@ function initializeOfflineProfile(root:string,protector:OfflineProtector,initial
  const binding=bindingValue({businessId:randomUUID(),locationId:randomUUID(),databaseId:randomUUID(),deviceId:randomUUID(),databaseEpoch:1});
  try{
   fs.mkdirSync(dir);durableWrite(path.join(dir,protectedKeyFile),protector.protect(key).toString('base64'));
-  initializeDatabase(path.join(dir,mainFile),binding,key);
+  initializeDatabase(path.join(dir,mainFile),binding,key,!initialOwner);
   const staff=new Database(path.join(dir,staffFile));try{
    staff.pragma('synchronous=FULL');
    staff.transaction(()=>{

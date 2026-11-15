@@ -9,7 +9,7 @@ const { WineVmManager } = require('app-builder-lib/out/vm/WineVm');
 const { getMakeNsisPath } = require('app-builder-lib/out/toolsets/windows');
 
 const config = JSON.parse(fs.readFileSync('electron-builder.json', 'utf8'));
-assert.equal(config.appId, 'com.malerastudio.lasicilia.pos.installerqa');
+assert.match(config.appId, /^com\.malerastudio\.lasicilia\.pos(?:\.installerqa)?$/);
 assert.equal(require('app-builder-lib/package.json').version, '26.15.3');
 assert.equal(config.forceCodeSigning, false);
 assert.equal(config.win.signExecutable, false);
@@ -32,7 +32,7 @@ NsisTarget.prototype.computeScriptAndSignUninstaller = async function (defines, 
       if (filename !== installer) return execute.call(this, filename, args, options);
       const uninstaller = defines.UNINSTALLER_OUT_FILE;
       assert.equal(path.dirname(uninstaller), path.dirname(installer));
-      assert.match(path.basename(uninstaller), /^LA-SICILIA-MALERA-POS-QA-Setup-.*__uninstaller\.exe$/);
+      assert.match(path.basename(uninstaller), /^LA-SICILIA-MALERA-POS(?:-QA)?-Setup-.*__uninstaller\.exe$/);
       await UninstallerReader.exec(installer, uninstaller);
       const bytes = fs.readFileSync(uninstaller);
       assert.equal(crc32(bytes.subarray(512, -4)), bytes.readUInt32LE(bytes.length - 4), 'Extracted QA uninstaller failed its NSIS CRC');

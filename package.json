@@ -14,7 +14,7 @@
     "test": "node scripts/test.mjs",
     "build": "npm run typecheck && vite build && node scripts/build-electron.mjs",
     "build:la:qa": "npm run typecheck && vite build && node scripts/build-electron.mjs --release --la-offline --la-installer-qa",
-    "ci:la": "npm run release:scan && npm run build:la:qa && npm test -- tests/laOffline.test.ts tests/laSiciliaOperations.test.ts tests/legacyContracts.test.ts tests/checkout.test.ts tests/authorization.test.ts tests/authorizationRed.test.ts tests/operatorUx.test.ts tests/receiptState.test.mjs --testTimeout=30000 && node scripts/verify-la-installed-qa.mjs --electron --recovery",
+    "ci:la": "npm run release:scan && npm run build:la:qa && npm test -- tests/laOffline.test.ts tests/laSiciliaOperations.test.ts tests/legacyContracts.test.ts tests/checkout.test.ts tests/authorization.test.ts tests/authorizationRed.test.ts tests/operatorUx.test.ts tests/receiptState.test.mjs --testTimeout=30000 && node scripts/verify-la-installed-qa.mjs --electron --recovery && node scripts/verify-la-installed-qa.mjs --electron --ordering-ux",
     "start": "electron .",
     "postinstall": "node node_modules/electron/install.js && node scripts/rebuild-native.mjs",
     "rebuild:native": "node scripts/rebuild-native.mjs",
