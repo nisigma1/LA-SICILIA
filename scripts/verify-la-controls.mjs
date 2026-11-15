@@ -30,7 +30,8 @@ export async function verifyControls({attach, openWorkspace, poll, record}) {
   assert.equal(tables.length, 13);
   for (const table of tables) {
     await click(`[data-position-id="${table.id}"]`);
-    await ready(`document.querySelector('#order-heading')?.textContent === ${JSON.stringify('Tavolina ' + table.displayLabel)}`);
+    const visibleLabel = table.displayLabel.replace(/^T([1-6])$/, 'J$1');
+    await ready(`document.querySelector('#order-heading')?.textContent === ${JSON.stringify('Tavolina ' + visibleLabel)}`);
   }
   const b1 = tables.find(table => table.displayLabel === 'B1');
   await click(`[data-position-id="${b1.id}"]`);
