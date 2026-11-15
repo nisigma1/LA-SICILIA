@@ -3,19 +3,14 @@ on:
   push:
     branches: [codex/la-sicilia]
   workflow_dispatch:
-    inputs:
-      installer:
-        description: Build and test the unsigned LA SICILIA acceptance installer
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
-  group: la-sicilia-windows-${{ github.ref }}-${{ inputs.installer && 'installer' || 'verify' }}
-  cancel-in-progress: true
+  group: la-sicilia-windows-${{ github.sha }}-${{ github.event_name }}
+  cancel-in-progress: false
 jobs:
   verify:
-    if: github.ref == 'refs/heads/codex/la-sicilia' && !inputs.installer
+    if: github.ref == 'refs/heads/codex/la-sicilia'
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -36,7 +31,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
   installer-acceptance:
-    if: github.ref == 'refs/heads/codex/la-sicilia' && github.event_name == 'workflow_dispatch' && inputs.installer
+    if: github.ref == 'refs/heads/codex/la-sicilia'
     runs-on: windows-2022
     timeout-minutes: 30
     steps:

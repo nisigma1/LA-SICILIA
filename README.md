@@ -13,7 +13,7 @@ CI ndërton edicionin LA SICILIA, kontrollon burimin dhe ekzekuton regresionet e
 
 ## Instaluesi për provën në lokal
 
-Nga **Actions → LA SICILIA Windows CI**, nis workflow-n me opsionin `installer`. Pas një ekzekutimi të suksesshëm, shkarko artefaktin `la-sicilia-windows-x64-installer`. ZIP-i përmban instaluesin, SHA-256 dhe provat e instalimit, pagesës testuese dhe ruajtjes pas riinstalimit. Ky instalues përdor profilin lokal LA SICILIA të Windows-it dhe është pa nënshkrim Authenticode. Respekto politikat e Windows-it në pajisjen ku do të provohet.
+Çdo push në degën e projektit nis testet e kodit dhe provën e instaluesit në të njëjtin ekzekutim. Te **Actions → LA SICILIA Windows CI**, hap ekzekutimin e suksesshëm të commit-it dhe shkarko artefaktin `la-sicilia-windows-x64-installer`. ZIP-i përmban instaluesin, SHA-256 dhe provat e instalimit, pagesës testuese dhe ruajtjes pas riinstalimit. Ky instalues përdor profilin lokal LA SICILIA të Windows-it dhe është pa nënshkrim Authenticode. Respekto politikat e Windows-it në pajisjen ku do të provohet.
 
 Për paketim lokal në Windows x64:
 
