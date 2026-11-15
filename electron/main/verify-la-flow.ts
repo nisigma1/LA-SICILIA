@@ -144,24 +144,13 @@ export async function verifyLaFlow(
     await captureScreenSizes('reports');
     await click('[data-nav="inventory"]');
     await ui.until('!!document.querySelector("[data-page=inventory] .catalog tbody tr")');
+    assert.equal(await js('document.querySelector("[data-manage-categories], [data-import-menu]") === null'), true);
     await captureScreenSizes('stock');
-    await ui.until('Array.from(document.querySelectorAll("button")).some(b => b.textContent === "Importo menynë")');
-    await js('Array.from(document.querySelectorAll("button")).find(b => b.textContent === "Importo menynë").click()');
-    await ui.until('!!document.querySelector("#menu-import-file")');
     const payload = JSON.stringify({
       requestId: crypto.randomUUID(),
       items: [{ name: 'Artikull QA pa çmim', categoryId: fixture.category, sellingPriceCents: null }],
     });
-    await js(`(() => {
-      const picker = document.querySelector('#menu-import-file');
-      const transfer = new DataTransfer();
-      transfer.items.add(new File([${JSON.stringify(payload)}], 'menu-qa.json', {type:'application/json'}));
-      picker.files = transfer.files;
-      picker.dispatchEvent(new Event('change', {bubbles:true}));
-    })()`);
-    await ui.until('Array.from(document.querySelectorAll("dialog button")).some(b => b.textContent === "Importo" && !b.disabled)');
-    await js('Array.from(document.querySelectorAll("dialog button")).find(b => b.textContent === "Importo").click()');
-    await ui.until('document.querySelector("[data-page=inventory] .catalog tbody")?.textContent.includes("Artikull QA pa çmim")');
+    assert.equal((await js(`fox.products.importMenu(${payload})`)).ok, true);
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: path.join(root, 'la-flow-backup.sqlite') });
     assert.equal((await js('fox.data.backup()')).ok, true);
   }

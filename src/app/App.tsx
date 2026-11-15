@@ -11,7 +11,7 @@ import { StaffManagement } from '../components/StaffManagement';
 import { Onboarding } from '../components/Onboarding';
 import { OrderDraftProvider } from './orderDraft';
 import { usePositionContext } from './usePositionContext';
-import maleraLogo from '../assets/malera-original.png';
+import maleraLogo from '../assets/malera-wordmark.png';
 import '../styles/laSicilia.css';
 
 const sections = [
@@ -49,12 +49,7 @@ export function App({ staff }: { staff?: StaffSession } = {}) {
   return <OrderDraftProvider><div className={laSicilia ? 'shell la-sicilia' : 'shell'}>
     <aside className="sidebar">
       {laSicilia ? <div className="brand">
-        <svg className="la-brand-filter" aria-hidden="true"><defs><filter id="la-brand-lime" colorInterpolationFilters="linearRGB">
-          <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.12 0 0 -.1" result="letterMask"/>
-          <feFlood floodColor="#d9f900"/>
-          <feComposite in2="letterMask" operator="in"/>
-        </filter></defs></svg>
-        <img className="la-brand-mark" src={maleraLogo} alt="MALERA"/>
+        <img className="la-brand-mark" src={maleraLogo} alt="MALERA" width={3728} height={546}/>
         <span className="la-brand-credit">POS · Malera Studio</span>
       </div> : <div className="brand"><strong>FOX</strong><span>KAFETERI</span></div>}
       <nav aria-label="Navigimi kryesor">

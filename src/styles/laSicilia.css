@@ -40,9 +40,8 @@
 .la-sicilia .sidebar { background: var(--sidebar); padding: 18px 12px 20px; border-right: 1px solid var(--border); overflow-y: auto; }
 .la-sicilia .brand { min-height: 72px; align-content: center; padding: 0 8px 20px; }
 .la-sicilia .brand strong { font-family: inherit; font-size: 18px; font-weight: 700; color: var(--accent); }
-.la-brand-mark { display: block; width: 100%; max-width: 164px; height: 34px; object-fit: cover; filter: url(#la-brand-lime); }
+.la-brand-mark { display: block; width: min(100%, 180px); height: auto; }
 .la-brand-credit { display: block; margin-top: 4px; color: var(--secondary); font-size: 12px; }
-.la-brand-filter { position: absolute; pointer-events: none; width: 0; height: 0; }
 .la-sicilia .sidebar nav button { min-height: 48px; font-size: 14px; }
 .la-sicilia .sidebar nav button[aria-current] { background: var(--accent); color: #151911; border-color: var(--accent); font-weight: 700; }
 .la-sicilia .sidebar nav button[aria-current] .icon { color: currentColor; }
@@ -161,8 +160,9 @@
   aspect-ratio: 1110 / 1044;
   margin-inline: auto;
   position: relative;
+  container-type: inline-size;
 }
-.la-floor-art { display: block; width: 100%; height: 100%; pointer-events: none; }
+.la-floor-art { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
 .la-sicilia .la-photo-table {
   position: absolute;
   min-height: 0;
@@ -178,16 +178,34 @@
 .la-sicilia .la-photo-table[data-status="ACTIVE"] { border: 2px solid #83c5ef; }
 .la-sicilia .la-photo-table[data-status="AWAITING_PAYMENT"] { border: 2px solid #e8bc72; }
 .la-sicilia .la-photo-table[data-status="RESERVED"] { border: 2px solid #d7b8f0; }
-.la-sicilia .la-photo-table small {
+.la-sicilia .la-photo-table .la-table-name {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 44%;
+  height: 59%;
+  border-radius: 0.65cqw;
+  background: linear-gradient(125deg, #23442a, #102716);
+  font-size: clamp(10px, 2.04cqw, 36px);
+  font-weight: 750;
+  line-height: 1;
+  color: #fff;
+}
+.la-sicilia .la-photo-table-extra .la-table-name { position: static; transform: none; width: auto; height: auto; background: transparent; }
+.la-sicilia .la-photo-table .la-table-state {
   position: absolute;
   left: 50%;
-  bottom: 0;
-  transform: translateX(-50%);
+  top: calc(100% + 2px);
+  translate: -50% 0;
   border-radius: 4px;
   background: #101419;
   color: #fff;
-  padding: 1px 4px;
-  font-size: 10px;
+  padding: 2px 5px;
+  font-size: clamp(9px, 1.18cqw, 20px);
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
 .la-category-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }

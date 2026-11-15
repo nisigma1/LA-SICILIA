@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import approvedFloor from '../assets/la-approved-floor.png';
+import approvedFloor from '../assets/la-approved-floor-4k.jpg';
 import { useData } from '../app/useData';
 import { TABLE_STATUS_LABELS } from '../domain/definitions';
 import { formatMoney } from '../domain/money';
@@ -60,8 +60,8 @@ export function LaSiciliaFloor({ tables, selected, disabled, onSelect }: {
           data-position-id={item.id} data-table-code={table?.code ?? item.displayLabel} data-status={status ?? 'UNKNOWN'}
           aria-label={`${item.displayLabel}, ${stateLabel}`} aria-pressed={selected === item.id}
           onClick={event => onSelect(item.id, event.currentTarget)}>
-          {!bounds && <strong>{item.displayLabel}</strong>}
-          {status !== 'FREE' && <small>{stateLabel}{table?.activeOrderTotalCents != null && ` · ${formatMoney(table.activeOrderTotalCents)}`}</small>}
+          <strong className="la-table-name">{item.displayLabel}</strong>
+          {status !== 'FREE' && <small className="la-table-state">{stateLabel}{table?.activeOrderTotalCents != null && ` · ${formatMoney(table.activeOrderTotalCents)}`}</small>}
         </Button>;
       })}
     </div></div>

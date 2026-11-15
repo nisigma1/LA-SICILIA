@@ -11,7 +11,6 @@ import { SupplyPanel } from '../components/SupplyPanel';
 import {StockLossPanel} from '../components/StockLossPanel';
 import {ProductCreate} from '../components/ProductCreate';
 import {CategoryManager} from '../components/CategoryManager';
-import {MenuImport} from '../components/MenuImport';
 const load = () => window.fox.products.list();
 export function Inventory({laSicilia=false,permissions}:{laSicilia?:boolean;permissions?:readonly string[]}={}) {
   const { data, error, retry, refresh, setData } = useData(load);
@@ -24,7 +23,6 @@ export function Inventory({laSicilia=false,permissions}:{laSicilia?:boolean;perm
   const [loss,setLoss]=useState(false);
   const [feedback, setFeedback] = useState('');
   const [creating,setCreating]=useState(false),[verifiedOwner,setVerifiedOwner]=useState(false);
-  const [importing,setImporting]=useState(false);
   const has = (permission: string) => !permissions || permissions.includes(permission);
   const canCreate = Boolean(window.fox.products.create) && ((laSicilia && window.fox.laOffline === true) || verifiedOwner);
   const canEdit = ['catalog.metadata.write','catalog.price.write','catalog.cost.write','stock.policy.write'].every(has);
@@ -44,8 +42,7 @@ export function Inventory({laSicilia=false,permissions}:{laSicilia?:boolean;perm
     {canCreate&&<Button variant={laSicilia?'primary':'secondary'} data-create-product onClick={()=>setCreating(true)} disabled={!data}>Shto produkt</Button>}
     {has('stock.loss')&&<Button data-stock-loss onClick={()=>setLoss(true)} disabled={!data}>{laSicilia?'Hiq nga stoku':'Hiq si humbje'}</Button>}
     {has('stock.supply')&&<Button variant={laSicilia?'secondary':'primary'} onClick={() => setSupply(true)} disabled={!data}><Icon name="plus"/>Shto stok</Button>}
-    {canCreate&&window.fox.categories&&<Button data-manage-categories onClick={()=>setManagingCategories(true)}>Kategoritë</Button>}
-    {laSicilia&&canCreate&&window.fox.products.importMenu&&<Button data-import-menu onClick={()=>setImporting(true)}>Importo menynë</Button>}
+    {!laSicilia&&canCreate&&window.fox.categories&&<Button data-manage-categories onClick={()=>setManagingCategories(true)}>Kategoritë</Button>}
   </>}/>;
   if (!data || !summary) return <>{header}<DataState error={error} retry={retry}/></>;
   return <div data-page="inventory">
@@ -83,7 +80,6 @@ export function Inventory({laSicilia=false,permissions}:{laSicilia?:boolean;perm
     {editor && <ProductEditor product={editor} onClose={() => setEditor(undefined)} onSaved={product => onSaved(product, 'Produkti u ruajt.')}/>}
     {creating&&<ProductCreate onClose={()=>setCreating(false)} onCreated={product=>{setData(current=>current?.some(p=>p.id===product.id)?current:current?[...current,product]:[product]);setCreating(false);setEditor(product);setFeedback('Produkti u krijua. Vendos çmimet dhe stokun.');}}/>}
     {managingCategories&&<CategoryManager onClose={()=>setManagingCategories(false)} onChanged={()=>{categories.refresh();refresh();}}/>}
-    {importing&&<MenuImport onClose={()=>setImporting(false)} onImported={count=>{setImporting(false);setFeedback(`${count} artikuj u importuan.`);refresh();}}/>}
     {supply && <SupplyPanel products={data} onClose={() => setSupply(false)} onSaved={product => onSaved(product, 'Furnizimi u regjistrua.')}/>}
     {loss&&<StockLossPanel products={data} onClose={()=>setLoss(false)} onSaved={()=>{setLoss(false);setFeedback('Humbja u regjistrua dhe stoku u përditësua.');retry();}}/>}
   </div>;

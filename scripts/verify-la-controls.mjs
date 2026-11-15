@@ -56,30 +56,7 @@ export async function verifyControls({attach, openWorkspace, poll, record}) {
   await text('Të gjitha','.category-filters button');
   await set('#product-search','');
 
-  await click('[data-manage-categories]');
-  await set('#category-name','Kategori test');
-  await click('#category-form button[type=submit]');
-  await ready('fox.categories.list().then(c=>c.some(x=>x.name==="Kategori test" && x.active))');
-  await set('#category-name','Kategori e rishikuar test');
-  await click('#category-form button[type=submit]');
-  await ready('fox.categories.list().then(c=>c.some(x=>x.name==="Kategori e rishikuar test" && x.active))');
-  await click('[data-category-status]');
-  await ready('fox.categories.list().then(c=>c.some(x=>x.name==="Kategori e rishikuar test" && !x.active))');
-  await click('[data-category-status]');
-  await ready('fox.categories.list().then(c=>c.some(x=>x.name==="Kategori e rishikuar test" && x.active))');
-  await close();
-
-  await click('[data-import-menu]');
-  await evaluate(`(() => {
-    const input=document.querySelector('#menu-import-file');
-    const data=new DataTransfer();
-    const menu={requestId:crypto.randomUUID(),items:[{name:'Import test',categoryId:${JSON.stringify(pizza)},sellingPriceCents:510}]};
-    data.items.add(new File([JSON.stringify(menu)],'menu.json',{type:'application/json'}));
-    input.files=data.files;
-    input.dispatchEvent(new Event('change',{bubbles:true}));
-  })()`);
-  await text('Importo','dialog[open] button');
-  await ready('fox.products.list().then(p=>p.some(x=>x.name==="Import test" && !x.active && x.sellingPriceCents===510))');
+  await ready('!document.querySelector("[data-manage-categories], [data-import-menu]")');
 
   await click('[data-create-product]');
   await set('#create-name','Artikull QA');
@@ -105,7 +82,7 @@ export async function verifyControls({attach, openWorkspace, poll, record}) {
   await ready(stock(8));
   await click('[aria-label="Edito Artikull QA"]');
   await close();
-  record('Stock search and filters, product creation and edit, stock supply and loss, category create/rename/status, JSON menu import');
+  record('Stock search and filters, product creation and edit, stock supply and loss, category management and menu import are absent from Stock');
 
   await click('[data-nav=tables]');
   await click(`[data-position-id="${b1.id}"]`);
