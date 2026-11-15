@@ -5,7 +5,7 @@ import {useCategories} from '../app/useCategories';
 import { parseEuro, moneyInput, formatMoney } from '../domain/money';
 import { parseQuantity, stockState, unitProfit, validateProductUpdate, type FieldErrors, type ProductUpdate } from '../domain/configuration';
 import { Button, Field, SidePanel, StockBadge, useFieldErrorFocus } from './ui';
-export function ProductEditor({ product, onClose, onSaved }: { product: CatalogProduct; onClose: () => void; onSaved: (product: CatalogProduct) => void }) {
+export function ProductEditor({ product, allowRemove = false, onClose, onSaved }: { product: CatalogProduct; allowRemove?: boolean; onClose: () => void; onSaved: (product: CatalogProduct) => void }) {
   const categories=useCategories();
   const [name, setName] = useState(product.name);
   const [category, setCategory] = useState(product.categoryId);
@@ -16,6 +16,7 @@ export function ProductEditor({ product, onClose, onSaved }: { product: CatalogP
   const [active, setActive] = useState(product.active);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
   const submitting = useRef(false);
   const clearError = (key: string) => setErrors(current => { if (!current[key]) return current; const next = { ...current }; delete next[key]; return next; });
   useFieldErrorFocus(errors, busy, 'product-form');
@@ -43,18 +44,46 @@ export function ProductEditor({ product, onClose, onSaved }: { product: CatalogP
     Object.assign(nextErrors, validateProductUpdate(input,categories.data??[]));
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
-    submitting.current = true; setBusy(true);
-    try {
-      const result = await window.fox.products.update(input);
-      if (result.ok) onSaved(result.data);
-      else setErrors(result.errors);
-    } catch (error) { console.error('FOX product save failed', error); setErrors({ form: 'Ruajtja nuk u konfirmua. Kontrollo produktin te Stoku para se ta provosh përsëri.' }); }
-    finally { submitting.current = false; setBusy(false); }
+    await updateProduct(async () => input);
   }
-  return <SidePanel title="Edito produktin" subtitle={`${product.name} · ${product.categoryName} · ${product.active ? 'Aktiv' : 'Joaktiv'}`} busy={busy} onClose={onClose} footer={<>
+  async function remove() {
+    if (!allowRemove || !confirmRemoval) return;
+    await updateProduct(async () => {
+      const current = (await window.fox.products.list()).find(item => item.id === product.id);
+      if (!current) throw Error('Product missing');
+      return { ...current, active: false };
+    });
+  }
+  async function updateProduct(getInput: () => Promise<ProductUpdate>) {
+    if (submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    setErrors({});
+    try {
+      const result = await window.fox.products.update(await getInput());
+      if (result.ok) onSaved(result.data);
+      else if (confirmRemoval) setErrors({ form: result.errors.form ?? result.message });
+      else setErrors(result.errors);
+    } catch (error) {
+      console.error('FOX product save failed', error);
+      setErrors({ form: 'Ruajtja nuk u konfirmua. Kontrollo produktin te Stoku para se ta provosh përsëri.' });
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+  return <SidePanel title="Edito produktin" subtitle={`${product.name} · ${product.categoryName} · ${product.active ? 'Aktiv' : 'Joaktiv'}`} busy={busy} onClose={onClose} footer={confirmRemoval ? <>
+    <Button autoFocus onClick={() => { setConfirmRemoval(false); setErrors({}); }} disabled={busy}>Anulo</Button>
+    <Button variant="danger" data-confirm-remove-product onClick={() => void remove()} disabled={busy}>{busy ? 'Duke hequr…' : 'Po, hiqe'}</Button>
+  </> : <>
+    {allowRemove && product.active && <Button variant="danger" className="product-remove-action" data-remove-product
+      disabled={busy} onClick={() => { setErrors({}); setConfirmRemoval(true); }}>Hiq produktin</Button>}
     <Button onClick={onClose} disabled={busy}>Anulo</Button><Button variant="primary" type="submit" form="product-form" disabled={busy||!categories.data}>{busy ? 'Duke ruajtur…' : 'Ruaj ndryshimet'}</Button>
   </>}>
-    <form id="product-form" onSubmit={save} noValidate>
+    {confirmRemoval ? <div>
+      <p className="notice">Hiq “{product.name}” nga menyja e porosive? Produktin mund ta aktivizosh përsëri te Stoku.</p>
+      {errors.form && <p role="alert" className="form-error">{errors.form}</p>}
+    </div> : <form id="product-form" onSubmit={save} noValidate>
       {categories.error&&<p role="alert" className="form-error">Kategoritë nuk u lexuan. <Button onClick={categories.retry}>Provo përsëri</Button></p>}
       {errors.form && <p role="alert" className="form-error">{errors.form}</p>}
       <fieldset disabled={busy}>
@@ -79,6 +108,6 @@ export function ProductEditor({ product, onClose, onSaved }: { product: CatalogP
           <div className="current-stock"><span>Stoku tani</span><div>{tracking === 'yes' && product.stockQuantity !== null && <strong>{product.stockQuantity}</strong>}<StockBadge state={currentStock}/></div></div>
         </section>
       </fieldset>
-    </form>
+    </form>}
   </SidePanel>;
 }

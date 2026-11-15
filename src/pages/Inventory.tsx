@@ -77,7 +77,7 @@ export function Inventory({laSicilia=false,permissions}:{laSicilia?:boolean;perm
       <td className="row-actions">{canEdit&&<Button variant="ghost" aria-label={`Edito ${product.name}`} onClick={e => { e.stopPropagation(); setEditor(product); }}><Icon name="edit"/>Edito</Button>}</td>
     </tr>; })}</tbody></table></div> : <EmptyState title="Nuk u gjet asnjë produkt" helper="Provo një emër tjetër ose ndrysho filtrin e kategorisë." icon="search"/>}
     </div>
-    {editor && <ProductEditor product={editor} onClose={() => setEditor(undefined)} onSaved={product => onSaved(product, 'Produkti u ruajt.')}/>}
+    {editor && <ProductEditor product={editor} allowRemove={laSicilia} onClose={() => setEditor(undefined)} onSaved={product => onSaved(product, editor.active && !product.active ? 'Produkti u hoq nga menyja e porosive.' : 'Produkti u ruajt.')}/>}
     {creating&&<ProductCreate onClose={()=>setCreating(false)} onCreated={product=>{setData(current=>current?.some(p=>p.id===product.id)?current:current?[...current,product]:[product]);setCreating(false);setEditor(product);setFeedback('Produkti u krijua. Vendos çmimet dhe stokun.');}}/>}
     {managingCategories&&<CategoryManager onClose={()=>setManagingCategories(false)} onChanged={()=>{categories.refresh();refresh();}}/>}
     {supply && <SupplyPanel products={data} onClose={() => setSupply(false)} onSaved={product => onSaved(product, 'Furnizimi u regjistrua.')}/>}

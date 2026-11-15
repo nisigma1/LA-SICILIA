@@ -42,6 +42,7 @@
 .la-sicilia .brand strong { font-family: inherit; font-size: 18px; font-weight: 700; color: var(--accent); }
 .la-brand-mark { display: block; width: min(100%, 180px); height: auto; }
 .la-brand-credit { display: block; margin-top: 4px; color: var(--secondary); font-size: 12px; }
+.la-sicilia .product-remove-action { margin-inline-end: auto; }
 .la-sicilia .sidebar nav button { min-height: 48px; font-size: 14px; }
 .la-sicilia .sidebar nav button[aria-current] { background: var(--accent); color: #151911; border-color: var(--accent); font-weight: 700; }
 .la-sicilia .sidebar nav button[aria-current] .icon { color: currentColor; }
