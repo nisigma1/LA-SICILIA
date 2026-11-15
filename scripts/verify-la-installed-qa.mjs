@@ -9,15 +9,17 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as wait } from 'node:timers/promises';
 import { createQaDirectory } from './qa-directory.mjs';
 import { verifyOrdering } from './verify-la-ordering-ux.mjs';
+import { verifyControls } from './verify-la-controls.mjs';
 
 const sourceQa = process.argv[2] === '--electron';
 const confirmedMenu = JSON.parse(fs.readFileSync(new URL('../docs/catalog/la-sicilia-menu.json', import.meta.url), 'utf8'));
 const orderingQa = sourceQa && process.argv.includes('--ordering-ux');
 const electron = sourceQa ? (await import('electron')).default : undefined;
+const controlsQa = sourceQa && process.argv.includes('--controls');
 const portableQa = sourceQa && process.argv.includes('--recovery');
 const newProfile = () => createQaDirectory('la-installer', { native: true });
 const profile = newProfile();
-const recoveryFiles = portableQa ? createQaDirectory('la-recovery', { native: true }) : undefined;
+const recoveryFiles = portableQa || controlsQa ? createQaDirectory('la-recovery', { native: true }) : undefined;
 if (recoveryFiles) for (const name of ['archive', 'key']) fs.mkdirSync(path.join(recoveryFiles, name));
 const root = sourceQa ? path.resolve('outputs/la-offline', path.basename(profile)) : fs.realpathSync.native(path.resolve(process.argv[2] ?? 'release'));
 let manifest;
@@ -88,13 +90,13 @@ async function uninstall() {
   assert.ok(!fs.existsSync(exe) && reg().status === 1, 'Isolated QA uninstall incomplete');
   installed = false;
 }
-async function installedRenderer(visit, profileRoot = profile, launchArgs = []) {
+async function installedRenderer(visit, profileRoot = profile, launchArgs = [], willRestart = false) {
   const port = await new Promise((resolve, reject) => {
     const server = net.createServer().once('error', reject);
     server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
   });
-  const entry = portableQa ? path.resolve('scripts/la-recovery-electron-qa.cjs') : '.';
-  const child = spawn(sourceQa ? electron : exe, [`--remote-debugging-port=${port}`, ...(sourceQa ? [entry] : []), ...launchArgs], {
+  const entry = recoveryFiles ? path.resolve('scripts/la-recovery-electron-qa.cjs') : '.';
+  const child = spawn(sourceQa ? electron : exe, [`--remote-debugging-port=${port}`, ...(sourceQa ? ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', entry] : []), ...launchArgs], {
     env: { ...env, ...(!acceptance ? { LA_INSTALLER_QA_ROOT: profileRoot } : {}), ...(recoveryFiles ? { LA_RECOVERY_QA_FILES: recoveryFiles } : {}) },
     windowsHide: true, stdio: ['ignore','ignore','pipe'],
   });
@@ -139,7 +141,7 @@ async function installedRenderer(visit, profileRoot = profile, launchArgs = []) 
     });
     const evaluate = async expression => {
       const result = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }).catch(error => {
-        throw Error(` ()`, { cause: error });
+        throw Error(error.message + ' (' + expression.slice(0, 120) + ')', { cause: error });
       });
       assert.ok(!result.exceptionDetails, 'QA renderer evaluation failed');
       return result.result.value;
@@ -148,6 +150,7 @@ async function installedRenderer(visit, profileRoot = profile, launchArgs = []) 
     };
     const { command } = await visit(attach);
     closing = true;
+    if (willRestart) return;
     // Closing the only window can also close its debugger before the reply.
     try { await command('Page.close'); } catch (error) { if (child.exitCode === null) throw error; }
   } finally {
@@ -295,6 +298,31 @@ try {
   if (!sourceQa) {
     installVersion();
     record('Per-user install and registered QA path match the unpacked QA executable');
+  }
+  if (controlsQa) {
+    await installedRenderer(attach => verifyControls({ attach, openWorkspace, poll, record }));
+    assert.ok(fs.statSync(path.join(recoveryFiles, 'archive', 'synthetic.lasiciliabackup')).size > 512);
+    assert.ok(fs.statSync(path.join(recoveryFiles, 'archive', 'synthetic.lasiciliarecovery')).size > 512);
+    await installedRenderer(async attach => {
+      const page = await openWorkspace(attach);
+      const { evaluate } = page;
+      await clickText(evaluate, '.la-admin summary', 'Administrimi');
+      await clickText(evaluate, '.la-admin button', 'Cilësimet e lokalit');
+      await clickText(evaluate, '.data-protection button', 'Rikthe kopjen lokale');
+      return page;
+    }, profile, [], true);
+    await installedRenderer(async attach => {
+      const page = await openWorkspace(attach);
+      const { evaluate } = page;
+      assert.equal(await evaluate('fox.settings.get().then(s=>s.businessName)'), 'LA SICILIA QA');
+      assert.equal(await evaluate('fox.finance.report({period:"ALL"}).then(r=>r.sales.cashCents)'), 650);
+      return page;
+    });
+    record('Local backup restore rolled back the post-backup edit and retained the CASH sale after restart');
+    evidence.passed = true;
+    fs.writeFileSync(resultFile, JSON.stringify(evidence, null, 2) + '\n');
+    console.log('Evidence:', resultFile);
+    process.exit(0);
   }
   if (orderingQa) {
     const runOrdering = restart => installedRenderer(attach => verifyOrdering({ attach, openWorkspace, poll, root, pizzaCategory, restart }));

@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { dialog } = require('electron');
+const { app, clipboard, dialog } = require('electron');
 
 // Source verifier only. This file is excluded from the application package.
 const temp = fs.realpathSync.native(os.tmpdir());
@@ -17,14 +17,24 @@ qaRoot(process.env.LA_INSTALLER_QA_ROOT, 'fox-qa-la-installer-');
 const files = qaRoot(process.env.LA_RECOVERY_QA_FILES, 'fox-qa-la-recovery-');
 const archive = path.join(files, 'archive', 'synthetic.lasiciliarecovery');
 const key = path.join(files, 'key', 'synthetic.lasiciliakey');
-dialog.showSaveDialog = async (_window, options) => {
+const local = path.join(files, 'archive', 'synthetic.lasiciliabackup');
+const locations = {lasiciliabackup: local, lasiciliarecovery: archive, lasiciliakey: key};
+function selectedFile(options) {
   const extension = options.filters?.[0]?.extensions?.[0];
-  assert.ok(['lasiciliarecovery', 'lasiciliakey'].includes(extension));
-  return { canceled: false, filePath: extension === 'lasiciliarecovery' ? archive : key };
+  assert.ok(Object.hasOwn(locations, extension));
+  return locations[extension];
+}
+dialog.showSaveDialog = async (_window, options) => ({canceled: false, filePath: selectedFile(options)});
+dialog.showOpenDialog = async (...args) => ({canceled: false, filePaths: [selectedFile(args.at(-1))]});
+dialog.showMessageBox = async (_window, options) => {
+  assert.equal(options.defaultId, 0);
+  assert.equal(options.cancelId, 0);
+  assert.equal(options.buttons[0], 'Anulo');
+  return {response: 1, checkboxChecked: false};
 };
-dialog.showOpenDialog = async (options) => {
-  const extension = options.filters?.[0]?.extensions?.[0];
-  assert.ok(['lasiciliarecovery', 'lasiciliakey'].includes(extension));
-  return { canceled: false, filePaths: [extension === 'lasiciliarecovery' ? archive : key] };
+// The verifier starts a fresh process after restoring the isolated profile.
+app.relaunch = () => {};
+clipboard.writeText = value => {
+  assert.ok(JSON.parse(value).version);
 };
 require('../dist-electron/main.cjs');

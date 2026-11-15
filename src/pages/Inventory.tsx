@@ -23,12 +23,13 @@ export function Inventory({laSicilia=false,permissions}:{laSicilia?:boolean;perm
   const [supply, setSupply] = useState(false);
   const [loss,setLoss]=useState(false);
   const [feedback, setFeedback] = useState('');
-  const [creating,setCreating]=useState(false),[canCreate,setCanCreate]=useState(false);
+  const [creating,setCreating]=useState(false),[verifiedOwner,setVerifiedOwner]=useState(false);
   const [importing,setImporting]=useState(false);
   const has = (permission: string) => !permissions || permissions.includes(permission);
+  const canCreate = Boolean(window.fox.products.create) && ((laSicilia && window.fox.laOffline === true) || verifiedOwner);
   const canEdit = ['catalog.metadata.write','catalog.price.write','catalog.cost.write','stock.policy.write'].every(has);
   useEffect(()=>{let alive=true;
-    if(window.fox.products.create&&window.fox.governance&&window.fox.staff)Promise.all([window.fox.staff.status(),window.fox.governance.list()]).then(([status,roster])=>{if(alive)setCanCreate(roster.some(p=>p.id===status.staff?.id&&p.role==='OWNER'&&p.active));}).catch(()=>{});
+    if(window.fox.products.create&&window.fox.governance&&window.fox.staff)Promise.all([window.fox.staff.status(),window.fox.governance.list()]).then(([status,roster])=>{if(alive)setVerifiedOwner(roster.some(p=>p.id===status.staff?.id&&p.role==='OWNER'&&p.active));}).catch(()=>{});
     return ()=>{alive=false;};
   },[]);
   useEffect(() => { if (!feedback) return; const timer = setTimeout(() => setFeedback(''), 5000); return () => clearTimeout(timer); }, [feedback]);

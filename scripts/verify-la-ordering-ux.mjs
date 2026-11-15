@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 
 const fixtures = [
   ['Margherita',590,3], ['Bresaola',750,12], ['Roma',750,2], ['Napoli',690,1],
@@ -100,9 +101,9 @@ export async function verifyOrdering({ attach, openWorkspace, poll, root, pizzaC
   const initialHeight = await orderHeight();
   const drag = async (startY, endY) => {
     await command('Input.dispatchMouseEvent', { type: 'mousePressed', x: split.x, y: startY, button: 'left', buttons: 1, clickCount: 1 });
-    await evaluate('new Promise(requestAnimationFrame)');
+    await wait(50);
     await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: split.x, y: endY, buttons: 1 });
-    await evaluate('new Promise(requestAnimationFrame)');
+    await wait(50);
     await command('Input.dispatchMouseEvent', { type: 'mouseReleased', x: split.x, y: endY, button: 'left', clickCount: 1 });
   };
   await drag(split.y, split.y - 110);
