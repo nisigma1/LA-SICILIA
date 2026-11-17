@@ -212,7 +212,7 @@ async function openWorkspace(attach) {
     await fill('#staff-pin',testPins.afternoon);
     await clickText(evaluate,'.staff-login button','Hyr');
     await poll(evaluate,'document.querySelector(".staff-operator")?.textContent.includes("Punonjësi masdite")');
-    assert.equal(await evaluate('fox.products.list().then(items=>items.length>=47)'), true);
+    assert.equal(await evaluate(`fox.products.list().then(items=>items.length>=${confirmedMenu.items.length})`), true);
     await clickText(evaluate,'.staff-operator button','Ndërro punonjësin / Dil');
     await poll(evaluate,'Boolean(document.querySelector(".staff-login #staff-pin"))');
     assert.equal(await evaluate('fox.products.list().then(()=>false,()=>true)'), true);
@@ -380,7 +380,7 @@ try {
   await installedRenderer(attach => verifySale(attach, true));
   record('The isolated app requires a shift PIN and opens the floor after login');
   record('Synthetic POROSIT and CASH checkout produced one sale, stock movement and internal receipt; duplicate checkout and printing were denied');
-  record('The 47 menu items start active without stock tracking. Settings shows just the business name and local backup is supported');
+  record(`The ${confirmedMenu.items.length} menu items start active without stock tracking. Settings shows just the business name and local backup is supported`);
   assert.equal(fs.realpathSync.native(data), data);
   const before = [hash(database), hash(staffStore)];
   evidence.financial = financialSnapshot();

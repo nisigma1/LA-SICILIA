@@ -1,5 +1,5 @@
 {
-  "requestId": "7454fcc1-a205-459d-8ccd-ca8eef50afbf",
+  "requestId": "1c3bf1a4-f176-406f-a6a6-349839cc64f3",
   "items": [
     {
       "name": "Antipasta Italiane",
@@ -235,6 +235,76 @@
       "name": "Jack Daniel’s",
       "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
       "sellingPriceCents": 400
+    },
+    {
+      "name": "Ujë natyral",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 100
+    },
+    {
+      "name": "Ujë mineral",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 100
+    },
+    {
+      "name": "Ujë natyral 1 L",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 200
+    },
+    {
+      "name": "Coca-Cola",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 150
+    },
+    {
+      "name": "Coca-Cola Zero",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 150
+    },
+    {
+      "name": "Fanta",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 150
+    },
+    {
+      "name": "Schweppes",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 150
+    },
+    {
+      "name": "Lëng frutash",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 150
+    },
+    {
+      "name": "Ice Tea",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 150
+    },
+    {
+      "name": "Golden Eagle",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 250
+    },
+    {
+      "name": "Macchiato e vogël",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 100
+    },
+    {
+      "name": "Macchiato e madhe",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 100
+    },
+    {
+      "name": "Espresso",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 100
+    },
+    {
+      "name": "Americano",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 100
     }
   ]
 }

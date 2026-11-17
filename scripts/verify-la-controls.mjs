@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+
+const menuSize = JSON.parse(readFileSync(new URL('../docs/catalog/la-sicilia-menu.json', import.meta.url), 'utf8')).items.length;
 
 export async function verifyControls({attach, openWorkspace, poll, record}) {
   const page = await openWorkspace(attach);
@@ -50,7 +53,7 @@ export async function verifyControls({attach, openWorkspace, poll, record}) {
   await ready('!document.querySelector("[data-reservation-details]") && Boolean(document.querySelector("[data-order-product]"))');
   record('All 13 tables select their own identity; reserving, cancelling, and marking arrival work');
   await click('[data-nav=inventory]');
-  await ready('document.querySelectorAll(".catalog tbody tr").length===47');
+  await ready(`document.querySelectorAll(".catalog tbody tr").length===${menuSize}`);
   await text('Pizza','.category-filters button');
   await set('#product-search','Margherita');
   await ready('document.querySelectorAll(".catalog tbody tr").length===1');

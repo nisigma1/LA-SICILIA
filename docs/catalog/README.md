@@ -1,6 +1,6 @@
 # Menyja LA SICILIA
 
-`la-sicilia-menu.json` është lista për import te **Stoku → Importo menynë**. Përmban 47 artikuj nga faqet e dërguara të menysë. Gjashtë salcat e pastave kanë nga një rresht për Penne dhe një për Linguini. Verërat kanë rreshta të ndarë sipas markës, ngjyrës dhe vëllimit. Faqet nuk përfshijnë pije joalkoolike.
+`la-sicilia-menu.json` është katalogu fillestar i LA SICILIA-s. Përmban 61 artikuj nga faqet e dërguara të menysë, përfshirë 10 pije joalkoolike dhe 4 kafe te **Pije**. Gjashtë salcat e pastave kanë nga një rresht për Penne dhe një për Linguini. Verërat kanë rreshta të ndarë sipas markës, ngjyrës dhe vëllimit.
 
 Çmimet janë në cent. Për Bresaola është përdorur 7,50 € nga fotografia e dërguar e menysë së shtypur. Pronari konfirmoi çmimin 9,40 € për Pizza Sicilia.
 
