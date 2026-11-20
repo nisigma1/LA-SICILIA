@@ -8,6 +8,15 @@ import {exactQuantity,assertCashTotals} from './numericSafety';
 export function createConfigurationService(db: Database.Database, repositories: ReturnType<typeof createRepositories>,offlineEdition=false) {
   const find = (id: string) => repositories.listProducts().find(product => product.id === id);
   const failure = (errors: Record<string, string>): MutationResult<CatalogProduct> => ({ ok: false, errors, message: 'Kontrollo të dhënat e vendosura.' });
+  function saveBalance(productId: string, quantity: number, now: string) {
+    const result = db.prepare('UPDATE inventory_balances SET quantity=?,updated_at=? WHERE product_id=?').run(quantity, now, productId);
+    if (result.changes !== 1) throw Error('Inventory balance is missing');
+  }
+  function saveCount(product: CatalogProduct, quantity: number, delta: number, now: string, movementId: string) {
+    if (delta!==0) db.prepare(`INSERT INTO inventory_movements(id,product_id,type,quantity_delta,related_order_id,note,created_at)
+      VALUES (?,?,'MANUAL_ADJUSTMENT',?,NULL,?,?)`).run(movementId,product.id,delta,'Korrigjim pas numërimit të stokut',now);
+    if (quantity!==product.stockQuantity) saveBalance(product.id,quantity,now);
+  }
   return {
     creationCategories(): Category[] {
       if(!['dynamic-v10','dynamic-v11'].includes(repositories.profile)||(!offlineEdition&&process.env.NODE_ENV!=='test'))throw Error('FOX_CATALOG_CREATE_QA_ONLY');
@@ -64,14 +73,7 @@ export function createConfigurationService(db: Database.Database, repositories: 
           let delta: number;
           try { delta=exactQuantity(count.quantity,product.stockQuantity??0,true); }
           catch { return failure({stockCount:'Diferenca e stokut nuk mund të ruhet saktë.'}); }
-          if (delta!==0) {
-            db.prepare(`INSERT INTO inventory_movements(id,product_id,type,quantity_delta,related_order_id,note,created_at)
-              VALUES (?,?,'MANUAL_ADJUSTMENT',?,NULL,?,?)`).run(randomUUID(),product.id,delta,'Korrigjim pas numërimit të stokut',now);
-          }
-          if (count.quantity!==product.stockQuantity) {
-            const result=db.prepare('UPDATE inventory_balances SET quantity=?,updated_at=? WHERE product_id=?').run(count.quantity,now,product.id);
-            if (result.changes!==1) throw Error('Inventory balance is missing');
-          }
+          saveCount(product,count.quantity,delta,now,randomUUID());
         }
         db.prepare(`UPDATE products SET name=@name, category_id=@categoryId,
           purchase_cost_cents=@purchaseCostCents,selling_price_cents=@sellingPriceCents,
@@ -86,30 +88,49 @@ export function createConfigurationService(db: Database.Database, repositories: 
       }).immediate();
     },
     addSupply(input: unknown): MutationResult<CatalogProduct> {
-      const errors = validateSupply(input);
+      const errors = validateSupply(input,offlineEdition&&repositories.profile==='dynamic-v11');
       if (Object.keys(errors).length) return failure(errors);
       const value = input as SupplyRequest;
+      const setTotal = value.expectedStock!==undefined;
       return db.transaction(() => {
         const product = find(value.productId);
         if (!product) return failure({ productId: 'Produkti nuk u gjet.' });
+        const countKey='la_stock_count_v1:'+value.requestId;
+        const countRequest=JSON.stringify([value.productId,value.expectedStock,value.quantity,value.enableTracking===true]);
+        const priorCount=db.prepare('SELECT value FROM settings WHERE key=?').get(countKey) as {value:string}|undefined;
+        if(priorCount){
+          if(!setTotal||priorCount.value!==countRequest) return failure({form:'Ky veprim është regjistruar me të dhëna të tjera.'});
+          return {ok:true,data:product} as const;
+        }
         // The movement's primary key is the submission token: a retry cannot add stock twice.
         const existing = db.prepare('SELECT product_id,type,quantity_delta FROM inventory_movements WHERE id=?').get(value.requestId) as { product_id: string; type: string; quantity_delta: number } | undefined;
         if (existing) {
+          if(setTotal)return failure({form:'Ky veprim është regjistruar me të dhëna të tjera.'});
           const cash=db.prepare('SELECT -amount_cents AS paid FROM cash_events WHERE supply_id=?').get(value.requestId) as {paid:number}|undefined;
           if(cash?.paid!==value.drawerPaymentCents)return failure({form:'Ky furnizim është regjistruar me pagesë tjetër.'});
           if (existing.product_id !== value.productId || existing.type !== 'SUPPLY' || existing.quantity_delta !== value.quantity) return failure({ form: 'Ky furnizim është regjistruar me të dhëna të tjera. Hap një furnizim të ri.' });
           return { ok: true, data: product } as const;
         }
         if (!product.active) return failure({ productId: 'Aktivizo produktin para furnizimit.' });
-        if (product.trackInventory !== true) return failure({ productId: 'Aktivizo ndjekjen e stokut te produkti para furnizimit.' });
+        if (product.trackInventory !== true && !value.enableTracking) return failure({ productId: 'Aktivizo ndjekjen e stokut te produkti para furnizimit.' });
+        if(setTotal&&product.stockQuantity!==value.expectedStock)return failure({form:'Stoku ka ndryshuar. Mbylle panelin dhe hape përsëri për të parë sasinë e re.'});
         let quantity:number;
-        try {quantity=exactQuantity(product.stockQuantity ?? 0,value.quantity);}catch {return failure({quantity:'Sasia nuk mund të ruhet saktë.'});}
-        if (!Number.isFinite(quantity) || quantity > Number.MAX_SAFE_INTEGER || quantity <= (product.stockQuantity ?? 0)) return failure({ quantity: 'Sasia është jashtë kufirit të lejuar.' });
+        let delta=value.quantity;
+        try {
+          quantity=setTotal?value.quantity:exactQuantity(product.stockQuantity??0,value.quantity);
+          if(setTotal)delta=exactQuantity(quantity,product.stockQuantity??0,true);
+        }catch {return failure({quantity:'Sasia nuk mund të ruhet saktë.'});}
+        if (!setTotal&&quantity<=(product.stockQuantity??0)) return failure({ quantity: 'Sasia është jashtë kufirit të lejuar.' });
         const now = new Date().toISOString();
+        if(product.trackInventory!==true&&value.enableTracking)db.prepare('UPDATE products SET track_inventory=1,updated_at=? WHERE id=?').run(now,product.id);
+        if(setTotal){
+          saveCount(product,quantity,delta,now,value.requestId);
+          db.prepare('INSERT INTO settings(key,value) VALUES(?,?)').run(countKey,countRequest);
+          return {ok:true,data:find(product.id)!} as const;
+        }
         db.prepare(`INSERT INTO inventory_movements (id,product_id,type,quantity_delta,related_order_id,note,created_at)
           VALUES (?,?,'SUPPLY',?,NULL,?,?)`).run(value.requestId, product.id, value.quantity, product.stockQuantity === null ? 'Vendosja fillestare e stokut përmes furnizimit' : null, now);
-        const result = db.prepare('UPDATE inventory_balances SET quantity=?,updated_at=? WHERE product_id=?').run(quantity, now, product.id);
-        if (result.changes !== 1) throw new Error('Inventory balance is missing');
+        saveBalance(product.id,quantity,now);
         if(value.drawerPaymentCents!==undefined){
           db.prepare('INSERT INTO cash_sessions SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM cash_sessions s WHERE NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id))').run('supply-session:'+value.requestId,now);
           db.prepare(`INSERT INTO cash_events(id,session_id,kind,amount_cents,supply_id,reason,note,created_at,request_json) SELECT ?,id,'INVENTORY_SUPPLY_OUT',?,?,'Furnizim nga arka','',?,? FROM cash_sessions s WHERE NOT EXISTS(SELECT 1 FROM cash_closes c WHERE c.session_id=s.id)`).run('supply:'+value.requestId,-value.drawerPaymentCents,value.requestId,now,JSON.stringify(value));

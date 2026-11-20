@@ -27,7 +27,10 @@ export function createAuthorization(context:LocalOperationalContext,now:()=>numb
   function assertCurrent(){context.assertActive();if(!legacy&&!system&&(!captured||principal!==captured||generation!==capturedGeneration||captured.expiresAt<=now()||captured.locationId!==context.binding?.locationId))throw Error('FOX_AUTH_DENIED');}
   const has=(permission:Permission)=>legacy||Boolean(captured?.permissions.includes(permission));
   assertCurrent();if(policy.permissions.some(p=>!has(p)))throw Error('FOX_AUTH_DENIED');
-  if(channel===IPC.addSupply&&args[0]&&typeof args[0]==='object'&&Object.hasOwn(args[0],'drawerPaymentCents')&&!has('cash.supply'))throw Error('FOX_AUTH_DENIED');
+  if(channel===IPC.addSupply&&args[0]&&typeof args[0]==='object'){
+    if(Object.hasOwn(args[0],'drawerPaymentCents')&&!has('cash.supply'))throw Error('FOX_AUTH_DENIED');
+    if((Object.hasOwn(args[0],'expectedStock')||Object.hasOwn(args[0],'enableTracking'))&&!has('stock.policy.write'))throw Error('FOX_AUTH_DENIED');
+  }
   return Object.freeze({assertCurrent,has,operatorId:captured?.operatorId??null,generation:capturedGeneration});
  }});
  return Object.freeze({authorization,replace,reset});

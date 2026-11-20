@@ -9,7 +9,10 @@ export interface ProductUpdate {
   lowStockThreshold: number | null; active: boolean;
   stockCount?: { expected: number | null; quantity: number };
 }
-export interface SupplyRequest { requestId: string; productId: string; quantity: number; drawerPaymentCents?: number }
+export interface SupplyRequest {
+  requestId: string; productId: string; quantity: number; drawerPaymentCents?: number;
+  enableTracking?: true; expectedStock?: number | null;
+}
 export interface ProductCreate { requestId: string; name: string; categoryId: CategoryCode }
 export function validateProductCreate(input: unknown,categories:readonly {id:string}[]=CATEGORIES): FieldErrors {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).sort().join(',') !== 'categoryId,name,requestId') return {form:'Kërkesa nuk është e vlefshme.'};
@@ -47,14 +50,21 @@ export function validateProductUpdate(input: unknown,categories:readonly {id:str
   }
   return errors;
 }
-export function validateSupply(input: unknown): FieldErrors {
+export function validateSupply(input: unknown, allowStockManagement = false): FieldErrors {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { form: 'Kërkesa nuk është e vlefshme.' };
   const value = input as Record<string, unknown>;
-  if(Object.keys(value).some(key=>!['requestId','productId','quantity','drawerPaymentCents'].includes(key)))return {form:'Kërkesa nuk është e vlefshme.'};
+  const fields=['requestId','productId','quantity','drawerPaymentCents'];
+  if(allowStockManagement)fields.push('enableTracking','expectedStock');
+  if(Object.keys(value).some(key=>!fields.includes(key)))return {form:'Kërkesa nuk është e vlefshme.'};
   const errors: FieldErrors = {};
+  const setTotal=Object.hasOwn(value,'expectedStock');
   if (typeof value.requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.requestId)) errors.form = 'Identifikuesi i furnizimit nuk është i vlefshëm.';
   if (typeof value.productId !== 'string' || !value.productId || value.productId.length>200) errors.productId = 'Zgjidh produktin.';
-  if (typeof value.quantity !== 'number' || !Number.isFinite(value.quantity) || value.quantity <= 0 || value.quantity > Number.MAX_SAFE_INTEGER) errors.quantity = 'Sasia duhet të jetë një numër më i madh se zero.';
+  if (typeof value.quantity !== 'number' || !Number.isFinite(value.quantity) || value.quantity < 0 || (!setTotal&&value.quantity===0) || value.quantity > Number.MAX_SAFE_INTEGER)
+    errors.quantity = setTotal ? 'Vendos një sasi të vlefshme, zero ose më të madhe.' : 'Sasia duhet të jetë një numër më i madh se zero.';
+  if (setTotal && value.expectedStock!==null && (typeof value.expectedStock!=='number'||!Number.isFinite(value.expectedStock)||value.expectedStock<0||value.expectedStock>Number.MAX_SAFE_INTEGER)) errors.form='Gjendja e stokut nuk është e vlefshme.';
+  if (Object.hasOwn(value,'enableTracking')&&value.enableTracking!==true) errors.form='Kërkesa për ndjekjen e stokut nuk është e vlefshme.';
+  if (setTotal&&Object.hasOwn(value,'drawerPaymentCents')) errors.form='Korrigjimi i stokut nuk përfshin pagesë nga arka.';
   if(value.drawerPaymentCents!==undefined && (typeof value.drawerPaymentCents!=='number'||!Number.isSafeInteger(value.drawerPaymentCents)||value.drawerPaymentCents<=0)) errors.drawerPaymentCents='Vendos shumën e paguar nga arka, më të madhe se zero.';
   return errors;
 }

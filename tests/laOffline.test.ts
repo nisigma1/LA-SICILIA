@@ -73,6 +73,31 @@ it('records stock counts without booking a loss and rejects an out-of-date count
  }finally{context.close();}
 });
 
+it('uses the supply panel to start tracking, add stock and set an idempotent total',()=>{
+ const directory=root();
+ setupOpenOfflineProfile(directory,protector);
+ const context=open(directory);
+ try{
+  const db=context.database,repositories=createRepositories(db);
+  const configuration=createConfigurationService(db,repositories,true);
+  const product=repositories.listProducts()[0]!;
+  const add={requestId:randomUUID(),productId:product.id,quantity:8,enableTracking:true as const};
+  expect(createConfigurationService(db,repositories).addSupply(add)).toMatchObject({ok:false});
+  expect(accepted(configuration.addSupply(add))).toMatchObject({trackInventory:true,stockQuantity:8});
+  expect(accepted(configuration.addSupply(add)).stockQuantity).toBe(8);
+  const count={requestId:randomUUID(),productId:product.id,quantity:0,expectedStock:8};
+  expect(configuration.addSupply({...count,drawerPaymentCents:100})).toMatchObject({ok:false});
+  expect(accepted(configuration.addSupply(count)).stockQuantity).toBe(0);
+  expect(accepted(configuration.addSupply(count)).stockQuantity).toBe(0);
+  expect(configuration.addSupply({...count,requestId:randomUUID(),quantity:5})).toMatchObject({ok:false});
+  expect(configuration.addSupply({...count,expectedStock:0,quantity:5})).toMatchObject({ok:false});
+  expect(db.prepare('SELECT type,quantity_delta AS delta FROM inventory_movements WHERE product_id=? ORDER BY rowid').all(product.id)).toEqual([
+   {type:'SUPPLY',delta:8},{type:'MANUAL_ADJUSTMENT',delta:-8},
+  ]);
+  expect(db.prepare('SELECT count(*) FROM cash_events').pluck().get()).toBe(0);
+ }finally{context.close();}
+});
+
 it('boots offline with OWNER, creates CASH and receipts, and safely restores only the same profile',async()=>{
  const directory=root(),exports=root(),other=root();
  expect(offlineProfileExists(directory)).toBe(false);

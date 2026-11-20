@@ -80,7 +80,7 @@ export function Inventory({laSicilia=false,permissions}:{laSicilia?:boolean;perm
     {editor && <ProductEditor product={editor} allowRemove={laSicilia} allowStockCount={laSicilia&&window.fox.laOffline===true} onClose={() => setEditor(undefined)} onSaved={product => onSaved(product, editor.active && !product.active ? 'Produkti u hoq nga menyja e porosive.' : 'Produkti u ruajt.')}/>}
     {creating&&<ProductCreate onClose={()=>setCreating(false)} onCreated={product=>{setData(current=>current?.some(p=>p.id===product.id)?current:current?[...current,product]:[product]);setCreating(false);setEditor(product);setFeedback('Produkti u krijua. Vendos çmimet dhe stokun.');}}/>}
     {managingCategories&&<CategoryManager onClose={()=>setManagingCategories(false)} onChanged={()=>{categories.refresh();refresh();}}/>}
-    {supply && <SupplyPanel products={data} onClose={() => setSupply(false)} onSaved={product => onSaved(product, 'Furnizimi u regjistrua.')}/>}
+    {supply && <SupplyPanel products={data} canSetStock={laSicilia&&window.fox.laOffline===true&&has('stock.policy.write')} onClose={() => {setSupply(false);if(laSicilia)refresh();}} onSaved={product => onSaved(product, laSicilia?'Stoku u përditësua.':'Furnizimi u regjistrua.')}/>}
     {loss&&<StockLossPanel products={data} onClose={()=>setLoss(false)} onSaved={()=>{setLoss(false);setFeedback('Humbja u regjistrua dhe stoku u përditësua.');retry();}}/>}
   </div>;
 }

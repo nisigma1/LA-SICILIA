@@ -68,10 +68,10 @@ export async function verifyControls({attach, openWorkspace, poll, record}) {
   await submit('product-create-form');
   await set('#purchaseCostCents','2.00');
   await set('#sellingPriceCents','6.50');
-  await set('#trackInventory','yes');
+  await set('#trackInventory','no');
   await set('#active','yes');
   await submit('product-form');
-  await ready('fox.products.list().then(p=>p.some(x=>x.name==="Artikull QA" && x.active && x.trackInventory && x.sellingPriceCents===650))');
+  await ready('fox.products.list().then(p=>p.some(x=>x.name==="Artikull QA" && x.active && x.trackInventory===false && x.sellingPriceCents===650))');
   const product = await evaluate('fox.products.list().then(p=>p.find(x=>x.name==="Artikull QA"))');
   const stock = quantity => `fox.products.list().then(p=>p.find(x=>x.id===${JSON.stringify(product.id)})?.stockQuantity===${quantity})`;
   await text('Shto stok','[data-page=inventory] button');
@@ -79,6 +79,15 @@ export async function verifyControls({attach, openWorkspace, poll, record}) {
   await set('#quantity','10');
   await submit('supply-form');
   await ready(stock(10));
+  await ready('fox.products.list().then(p=>p.find(x=>x.name==="Artikull QA")?.trackInventory===true)');
+  for(const total of [0,10]){
+    await text('Shto stok','[data-page=inventory] button');
+    await set('#productId',product.id);
+    await set('#stock-mode','total');
+    await set('#quantity',String(total));
+    await submit('supply-form');
+    await ready(stock(total));
+  }
   await click('[data-stock-loss]');
   await set('#loss-product',product.id);
   await set('#loss-quantity','2');
@@ -94,7 +103,7 @@ export async function verifyControls({attach, openWorkspace, poll, record}) {
   await ready(stock(8));
   await click('[aria-label="Edito Artikull QA"]');
   await close();
-  record('Stock search, product editing, stock count corrections in both directions, stock supply and loss');
+  record('Stock supply activates tracking, total stock can be lowered to zero and raised, and stock editing and loss work');
 
   await click('[data-nav=tables]');
   await click(`[data-position-id="${b1.id}"]`);
