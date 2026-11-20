@@ -5,7 +5,7 @@ import {useCategories} from '../app/useCategories';
 import { parseEuro, moneyInput, formatMoney } from '../domain/money';
 import { parseQuantity, stockState, unitProfit, validateProductUpdate, type FieldErrors, type ProductUpdate } from '../domain/configuration';
 import { Button, Field, SidePanel, StockBadge, useFieldErrorFocus } from './ui';
-export function ProductEditor({ product, allowRemove = false, onClose, onSaved }: { product: CatalogProduct; allowRemove?: boolean; onClose: () => void; onSaved: (product: CatalogProduct) => void }) {
+export function ProductEditor({ product, allowRemove = false, allowStockCount = false, onClose, onSaved }: { product: CatalogProduct; allowRemove?: boolean; allowStockCount?: boolean; onClose: () => void; onSaved: (product: CatalogProduct) => void }) {
   const categories=useCategories();
   const [name, setName] = useState(product.name);
   const [category, setCategory] = useState(product.categoryId);
@@ -13,6 +13,7 @@ export function ProductEditor({ product, allowRemove = false, onClose, onSaved }
   const [price, setPrice] = useState(moneyInput(product.sellingPriceCents));
   const [tracking, setTracking] = useState(product.trackInventory === null ? '' : product.trackInventory ? 'yes' : 'no');
   const [threshold, setThreshold] = useState(product.lowStockThreshold === null ? '' : String(product.lowStockThreshold));
+  const [stockCount, setStockCount] = useState('');
   const [active, setActive] = useState(product.active);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
@@ -41,7 +42,11 @@ export function ProductEditor({ product, allowRemove = false, onClose, onSaved }
     const input: ProductUpdate = { id: product.id, name, categoryId: category, purchaseCostCents: parse('purchaseCostCents', cost, 'money'),
       sellingPriceCents: parse('sellingPriceCents', price, 'money'), trackInventory: tracking === '' ? null : tracking === 'yes',
       lowStockThreshold: tracking === 'yes' ? parse('lowStockThreshold', threshold, 'quantity') : product.lowStockThreshold, active };
-    Object.assign(nextErrors, validateProductUpdate(input,categories.data??[]));
+    if (allowStockCount && tracking==='yes' && stockCount.trim()) {
+      const quantity = parse('stockCount', stockCount, 'quantity');
+      if (quantity !== null) input.stockCount = {expected:product.stockQuantity,quantity};
+    }
+    Object.assign(nextErrors, validateProductUpdate(input,categories.data??[],allowStockCount));
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     await updateProduct(async () => input);
@@ -106,6 +111,10 @@ export function ProductEditor({ product, allowRemove = false, onClose, onSaved }
           <Field id="lowStockThreshold" label="Njofto kur mbeten" error={tracking === 'yes' ? errors.lowStockThreshold : undefined}><input id="lowStockThreshold" inputMode="decimal" value={threshold} onChange={e => { setThreshold(e.target.value); clearError('lowStockThreshold'); }} placeholder="Pa vendosur" disabled={tracking !== 'yes'} {...(tracking === 'yes' ? invalid('lowStockThreshold') : {})}/></Field></div>
           <p className="field-helper">{tracking === '' ? 'Zgjidh Po ose Jo për të konfiguruar stokun.' : tracking === 'no' ? 'Sasia nuk ulet pas shitjes.' : 'Njoftimi shfaqet kur stoku bie në këtë sasi.'}</p>
           <div className="current-stock"><span>Stoku tani</span><div>{tracking === 'yes' && product.stockQuantity !== null && <strong>{product.stockQuantity}</strong>}<StockBadge state={currentStock}/></div></div>
+          {allowStockCount && tracking==='yes' && <Field id="stockCount" label="Sasia e numëruar" error={errors.stockCount}>
+            <input id="stockCount" inputMode="decimal" value={stockCount} onChange={e=>{setStockCount(e.target.value);clearError('stockCount');}} {...invalid('stockCount')}/>
+            <p className="field-helper">Shkruaj sasinë totale që ke në stok. Lëre bosh për të ruajtur sasinë aktuale.</p>
+          </Field>}
         </section>
       </fieldset>
     </form>}

@@ -85,8 +85,16 @@ export async function verifyControls({attach, openWorkspace, poll, record}) {
   await submit('loss-form');
   await ready(stock(8));
   await click('[aria-label="Edito Artikull QA"]');
+  await set('#stockCount','12');
+  await submit('product-form');
+  await ready(stock(12));
+  await click('[aria-label="Edito Artikull QA"]');
+  await set('#stockCount','8');
+  await submit('product-form');
+  await ready(stock(8));
+  await click('[aria-label="Edito Artikull QA"]');
   await close();
-  record('Stock search and filters, product creation and edit, stock supply and loss, category management and menu import are absent from Stock');
+  record('Stock search, product editing, stock count corrections in both directions, stock supply and loss');
 
   await click('[data-nav=tables]');
   await click(`[data-position-id="${b1.id}"]`);

@@ -22,7 +22,7 @@ import {createLayoutService} from '../database/layout';
 import {allowQaLayoutEdit} from './layoutPermission';
 import {createAuthorization} from './authorization';
 import {laSiciliaVariant} from './laSicilia';
-import {admitOfflineFiles,clearInterruptedOfflineRecovery,offlineProfileExists,openOfflineContext,setupOpenOfflineProfile} from './laOfflineProfile';
+import {admitOfflineFiles,applyOwnerMenuUpdate,clearInterruptedOfflineRecovery,offlineProfileExists,openOfflineContext,setupOpenOfflineProfile} from './laOfflineProfile';
 import {ensureOfflineDirectory,resolveOfflineDirectory,restoreOpenOfflineProfile,windowsOfflineProtector} from './laOfflineSetup';
 import {ACTIVATION_QA_IPC} from '../../src/domain/activationQa';
 declare const FOX_RELEASE: boolean;
@@ -54,6 +54,7 @@ async function start() {
       }else setupOpenOfflineProfile(offlineDirectory,protector);
     }
     operational=openOfflineContext(admitOfflineFiles(offlineDirectory,protector));
+    applyOwnerMenuUpdate(operational);
   }
   const userData = app.getPath('userData');
   // v11 custody and device authority remain gated. Never open or initialize an interactive legacy DB.

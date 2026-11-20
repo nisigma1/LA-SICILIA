@@ -4,7 +4,7 @@ import os from 'node:os';
 import Database from 'better-sqlite3';
 import {randomUUID} from 'node:crypto';
 import {afterEach,expect,it} from 'vitest';
-import {admitOfflineFiles,clearInterruptedOfflineRecovery,createOfflineRecoveryStage,offlineProfileExists,openOfflineContext,setupOfflineProfile,setupOpenOfflineProfile} from '../electron/main/laOfflineProfile';
+import {admitOfflineFiles,applyOwnerMenuUpdate,clearInterruptedOfflineRecovery,createOfflineRecoveryStage,offlineProfileExists,openOfflineContext,setupOfflineProfile,setupOpenOfflineProfile} from '../electron/main/laOfflineProfile';
 import {createPortableOfflineBackup,recoverPortableOfflineProfile} from '../electron/database/laPortableRecovery';
 import {createOfflineBackup,restoreOfflineBackup} from '../electron/database/laOfflineBackup';
 import {openQaStaff} from '../electron/security/staffSession';
@@ -29,6 +29,49 @@ afterEach(()=>{for(const dir of roots.splice(0)){
 }});
 const version='0.7.2-rc.4';
 const open=(directory:string)=>openOfflineContext(admitOfflineFiles(directory,protector));
+
+it('applies the confirmed drinks update once to an existing LA SICILIA profile',async()=>{
+ const directory=root();
+ await setupOfflineProfile(directory,protector,identity);
+ const context=open(directory);
+ try{
+  const db=context.database,repositories=createRepositories(db);
+  const configuration=createConfigurationService(db,repositories,true);
+  const water=accepted(configuration.createProduct({requestId:randomUUID(),name:'Ujë natyral',categoryId:LA_SICILIA_CATEGORY_IDS.beverages}));
+  accepted(configuration.updateProduct({...water,sellingPriceCents:100,trackInventory:true,active:true}));
+  accepted(configuration.addSupply({requestId:randomUUID(),productId:water.id,quantity:12}));
+  applyOwnerMenuUpdate(context);
+  const products=repositories.listProducts();
+  expect(products.find(p=>p.id===water.id)).toMatchObject({sellingPriceCents:150,stockQuantity:12,trackInventory:true,active:true});
+  expect(products.map(p=>[p.name,p.sellingPriceCents])).toEqual(expect.arrayContaining([
+   ['Espresso dopio',200],['Çaj',100],['Çokollatë e nxehtë',200],['Birra Peja',150],
+  ]));
+  accepted(configuration.updateProduct({...products.find(p=>p.id===water.id)!,sellingPriceCents:175}));
+  applyOwnerMenuUpdate(context);
+  expect(repositories.listProducts()).toHaveLength(5);
+  expect(repositories.listProducts().find(p=>p.id===water.id)?.sellingPriceCents).toBe(175);
+ }finally{context.close();}
+});
+
+it('records stock counts without booking a loss and rejects an out-of-date count',()=>{
+ const directory=root();
+ setupOpenOfflineProfile(directory,protector);
+ const context=open(directory);
+ try{
+  const db=context.database,repositories=createRepositories(db);
+  const configuration=createConfigurationService(db,repositories,true);
+  const product=repositories.listProducts()[0]!;
+  const count={...product,trackInventory:true,stockCount:{expected:null,quantity:12.3}};
+  expect(createConfigurationService(db,repositories).updateProduct(count)).toMatchObject({ok:false});
+  expect(accepted(configuration.updateProduct(count)).stockQuantity).toBe(12.3);
+  expect(configuration.updateProduct({...count,name:'Ndryshim i vjetruar'})).toMatchObject({ok:false,errors:{stockCount:expect.any(String)}});
+  expect(accepted(configuration.updateProduct({...count,stockCount:{expected:12.3,quantity:0}})).stockQuantity).toBe(0);
+  expect(db.prepare('SELECT quantity_delta FROM inventory_movements WHERE product_id=? ORDER BY rowid').pluck().all(product.id)).toEqual([12.3,-12.3]);
+  expect(db.prepare('SELECT count(*) FROM stock_losses').pluck().get()).toBe(0);
+  expect(db.prepare('SELECT count(*) FROM cash_events').pluck().get()).toBe(0);
+  expect(repositories.listProducts().find(p=>p.id===product.id)?.name).toBe(product.name);
+ }finally{context.close();}
+});
 
 it('boots offline with OWNER, creates CASH and receipts, and safely restores only the same profile',async()=>{
  const directory=root(),exports=root(),other=root();

@@ -60,7 +60,7 @@ it('reconciles and restores 15,000 real LA SICILIA order-service checkouts on di
     const repositories = createRepositories(db);
     const configuration = createConfigurationService(db, repositories, true);
     const catalog = repositories.listProducts();
-    assert.equal(catalog.length, 61);
+    assert.equal(catalog.length, 65);
     assert.ok(catalog.every(product => product.active && !product.trackInventory));
     const tableIds = repositories.listTables().map(table => table.id);
     assert.equal(tableIds.length, 13);

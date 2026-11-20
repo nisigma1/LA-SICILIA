@@ -69,6 +69,7 @@ export async function verifyOrdering({ attach, openWorkspace, poll, root, pizzaC
   await click('[data-nav=inventory]');
   await click('[data-nav=tables]');
   await click(`[data-position-id="${table}"]`);
+  await poll(evaluate, 'Boolean(document.querySelector("[data-order-category=foods]"))');
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[aria-label="Grupet e produkteve"] button'), button => button.textContent.trim())`),
     ['Ushqime', 'Pije', 'Alkool']);
   assert.equal(await evaluate(`document.querySelector('[data-order-category=foods]').getAttribute('aria-pressed')`), 'true');

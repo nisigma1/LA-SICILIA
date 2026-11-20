@@ -50,12 +50,29 @@ export function createConfigurationService(db: Database.Database, repositories: 
       }).immediate();
     },
     updateProduct(input: unknown): MutationResult<CatalogProduct> {
-      const errors = repositories.profile==='dynamic-v11'?validateProductUpdate(input,createCategoryService(db,offlineEdition).list()):validateProductUpdate(input);
+      const errors = repositories.profile==='dynamic-v11'?validateProductUpdate(input,createCategoryService(db,offlineEdition).list(),offlineEdition):validateProductUpdate(input);
       if (Object.keys(errors).length) return failure(errors);
       const value = input as ProductUpdate;
       return db.transaction(() => {
-        if (!find(value.id)) return failure({ form: 'Produkti nuk u gjet.' });
-        if(repositories.profile==='dynamic-v11'&&find(value.id)!.categoryId!==value.categoryId&&!db.prepare('SELECT 1 FROM categories WHERE id=? AND active=1').get(value.categoryId))return failure({categoryId:'Zgjidh një kategori aktive.'});
+        const product = find(value.id);
+        if (!product) return failure({ form: 'Produkti nuk u gjet.' });
+        if(repositories.profile==='dynamic-v11'&&product.categoryId!==value.categoryId&&!db.prepare('SELECT 1 FROM categories WHERE id=? AND active=1').get(value.categoryId))return failure({categoryId:'Zgjidh një kategori aktive.'});
+        const count = value.stockCount;
+        const now = new Date().toISOString();
+        if (count) {
+          if (product.stockQuantity!==count.expected) return failure({stockCount:'Stoku ka ndryshuar. Mbylle produktin dhe hape përsëri për të parë sasinë e re.'});
+          let delta: number;
+          try { delta=exactQuantity(count.quantity,product.stockQuantity??0,true); }
+          catch { return failure({stockCount:'Diferenca e stokut nuk mund të ruhet saktë.'}); }
+          if (delta!==0) {
+            db.prepare(`INSERT INTO inventory_movements(id,product_id,type,quantity_delta,related_order_id,note,created_at)
+              VALUES (?,?,'MANUAL_ADJUSTMENT',?,NULL,?,?)`).run(randomUUID(),product.id,delta,'Korrigjim pas numërimit të stokut',now);
+          }
+          if (count.quantity!==product.stockQuantity) {
+            const result=db.prepare('UPDATE inventory_balances SET quantity=?,updated_at=? WHERE product_id=?').run(count.quantity,now,product.id);
+            if (result.changes!==1) throw Error('Inventory balance is missing');
+          }
+        }
         db.prepare(`UPDATE products SET name=@name, category_id=@categoryId,
           purchase_cost_cents=@purchaseCostCents,selling_price_cents=@sellingPriceCents,
           track_inventory=@trackInventory,low_stock_threshold=@lowStockThreshold,
@@ -63,7 +80,7 @@ export function createConfigurationService(db: Database.Database, repositories: 
           id: value.id, name: value.name.trim(), categoryId: value.categoryId,
           purchaseCostCents: value.purchaseCostCents, sellingPriceCents: value.sellingPriceCents,
           trackInventory: value.trackInventory === null ? null : Number(value.trackInventory),
-          lowStockThreshold: value.lowStockThreshold, active: Number(value.active), now: new Date().toISOString(),
+          lowStockThreshold: value.lowStockThreshold, active: Number(value.active), now,
         });
         return { ok: true, data: find(value.id)! } as const;
       }).immediate();

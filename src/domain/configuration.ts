@@ -7,6 +7,7 @@ export interface ProductUpdate {
   id: string; name: string; categoryId: CategoryCode; purchaseCostCents: number | null;
   sellingPriceCents: number | null; trackInventory: boolean | null;
   lowStockThreshold: number | null; active: boolean;
+  stockCount?: { expected: number | null; quantity: number };
 }
 export interface SupplyRequest { requestId: string; productId: string; quantity: number; drawerPaymentCents?: number }
 export interface ProductCreate { requestId: string; name: string; categoryId: CategoryCode }
@@ -18,11 +19,11 @@ export function validateProductCreate(input: unknown,categories:readonly {id:str
   if(!categories.some(c=>c.id===value.categoryId))errors.categoryId='Zgjidh një kategori të vlefshme.';
   return errors;
 }
-export function validateProductUpdate(input: unknown,categories:readonly {id:string}[]=CATEGORIES): FieldErrors {
+export function validateProductUpdate(input: unknown,categories:readonly {id:string}[]=CATEGORIES,allowStockCount=false): FieldErrors {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { form: 'Kërkesa nuk është e vlefshme.' };
   const value = input as Record<string, unknown>;
   // Existing catalog callers include read-only metadata; the backend never writes those fields.
-  if(Object.keys(value).some(key=>!['id','name','categoryId','purchaseCostCents','sellingPriceCents','trackInventory','lowStockThreshold','active','categoryName','stockQuantity','createdAt','updatedAt'].includes(key)))return {form:'Kërkesa nuk është e vlefshme.'};
+  if(Object.keys(value).some(key=>key==='stockCount'?!allowStockCount:!['id','name','categoryId','purchaseCostCents','sellingPriceCents','trackInventory','lowStockThreshold','active','categoryName','stockQuantity','createdAt','updatedAt'].includes(key)))return {form:'Kërkesa nuk është e vlefshme.'};
   const errors: FieldErrors = {};
   if (typeof value.id !== 'string' || !value.id.trim() || value.id.length>200) errors.id = 'Produkti nuk është i vlefshëm.';
   if (typeof value.name !== 'string' || !value.name.trim() || value.name.trim().length > 200) errors.name = 'Shkruaj emrin e produktit (deri në 200 karaktere).';
@@ -36,6 +37,14 @@ export function validateProductUpdate(input: unknown,categories:readonly {id:str
   const threshold = value.lowStockThreshold;
   if (threshold !== null && (typeof threshold !== 'number' || !Number.isFinite(threshold) || threshold < 0 || threshold > Number.MAX_SAFE_INTEGER)) errors.lowStockThreshold = 'Pragu duhet të jetë një numër jo negativ.';
   if (typeof value.active !== 'boolean') errors.active = 'Zgjidh statusin e produktit.';
+  if (Object.hasOwn(value,'stockCount')) {
+    const count = value.stockCount as ProductUpdate['stockCount'];
+    const valid = (quantity: unknown) => typeof quantity==='number' && Number.isFinite(quantity) && quantity>=0 && quantity<=Number.MAX_SAFE_INTEGER;
+    if (!count || typeof count!=='object' || Object.keys(count).sort().join(',')!=='expected,quantity'
+      || (count.expected!==null&&!valid(count.expected)) || !valid(count.quantity))
+      errors.stockCount = 'Vendos një sasi të vlefshme, zero ose më të madhe.';
+    else if (value.trackInventory!==true) errors.stockCount = 'Zgjidh «Po» te ndjekja e stokut.';
+  }
   return errors;
 }
 export function validateSupply(input: unknown): FieldErrors {

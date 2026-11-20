@@ -1,5 +1,5 @@
 {
-  "requestId": "1c3bf1a4-f176-406f-a6a6-349839cc64f3",
+  "requestId": "77df94f2-1d38-4b75-a95f-80b3dfea3324",
   "items": [
     {
       "name": "Antipasta Italiane",
@@ -239,17 +239,17 @@
     {
       "name": "Ujë natyral",
       "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
-      "sellingPriceCents": 100
+      "sellingPriceCents": 150
     },
     {
       "name": "Ujë mineral",
       "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
-      "sellingPriceCents": 100
+      "sellingPriceCents": 150
     },
     {
       "name": "Ujë natyral 1 L",
       "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
-      "sellingPriceCents": 200
+      "sellingPriceCents": 150
     },
     {
       "name": "Coca-Cola",
@@ -284,27 +284,47 @@
     {
       "name": "Golden Eagle",
       "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
-      "sellingPriceCents": 250
+      "sellingPriceCents": 150
     },
     {
       "name": "Macchiato e vogël",
       "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
-      "sellingPriceCents": 100
+      "sellingPriceCents": 150
     },
     {
       "name": "Macchiato e madhe",
       "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
-      "sellingPriceCents": 100
+      "sellingPriceCents": 150
     },
     {
       "name": "Espresso",
       "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
-      "sellingPriceCents": 100
+      "sellingPriceCents": 150
     },
     {
       "name": "Americano",
       "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 150
+    },
+    {
+      "name": "Espresso dopio",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 200
+    },
+    {
+      "name": "Çaj",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
       "sellingPriceCents": 100
+    },
+    {
+      "name": "Çokollatë e nxehtë",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60805",
+      "sellingPriceCents": 200
+    },
+    {
+      "name": "Birra Peja",
+      "categoryId": "bc7781b8-6ee9-4e51-a75c-1de9cfe60806",
+      "sellingPriceCents": 150
     }
   ]
 }

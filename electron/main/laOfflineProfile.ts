@@ -23,12 +23,13 @@ import {validateStaffStore} from '../security/staffStore';
 import {hasConfiguredShifts,shiftIds} from '../security/laShifts';
 import type {OperationalDatabaseBinding} from './operationalContext';
 import type {LocalOperationalContext} from './localOperationalContext';
-import {seedLaSiciliaDatabase,laSiciliaVariant} from './laSicilia';
+import {seedLaSiciliaDatabase,laSiciliaVariant,LA_SICILIA_CATEGORY_IDS} from './laSicilia';
 
 const profileDirectory='profile-v1',edition='LA_SICILIA_OFFLINE_V1';
 const mainFile='fox.sqlite',staffFile='fox-staff-security.sqlite';
 const manifestFile='la-offline.json',protectedKeyFile='la-profile-key',recoveryMarker='la-recovery-stage';
 const boundContexts=new WeakMap<LocalOperationalContext,OfflineFiles>();
+const ownerMenuUpdate='la_menu_owner_update_v1';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 export interface OfflineProtector {protect(value:Buffer):Buffer;unprotect(value:Buffer):Buffer}
 export interface OfflineFiles {root:string;directory:string;database:string;staff:string;binding:OperationalDatabaseBinding;key:Buffer;assertProfile():void;verifyDatabase(filename:string):void;databaseProof():string}
@@ -75,6 +76,37 @@ function readDatabaseProof(filename:string,binding:OperationalDatabaseBinding):s
 function verifyDatabase(filename:string,key:Buffer,binding:OperationalDatabaseBinding){
  verify(key,'LA_OFFLINE_DATABASE_V1',binding,readDatabaseProof(filename,binding));
 }
+/** Apply the owner's confirmed update once so subsequent owner edits survive restarts. */
+export function applyOwnerMenuUpdate(context:LocalOperationalContext){
+ context.assertActive();
+ if(!offlineFilesForContext(context))throw Error('FOX_LA_OFFLINE_BINDING');
+ const db=context.database;
+ db.transaction(()=>{
+  const marker=db.prepare('SELECT 1 FROM settings WHERE key=?');
+  if(marker.get(ownerMenuUpdate))return;
+  const repositories=createRepositories(db);
+  const configuration=createConfigurationService(db,repositories,true);
+  const products=repositories.listProducts();
+  const activeCategories=new Set(configuration.creationCategories().map(category=>category.id));
+  const nameKey=(name:string)=>name.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+  const added=new Set(['Espresso dopio','Çaj','Çokollatë e nxehtë','Birra Peja']);
+  for(const item of confirmedMenu.items){
+   const isNew=added.has(item.name);
+   if(!isNew&&item.categoryId!==LA_SICILIA_CATEGORY_IDS.beverages)continue;
+   const matches=products.filter(product=>product.categoryId===item.categoryId&&nameKey(product.name)===nameKey(item.name));
+   if(isNew&&matches.length===0&&activeCategories.has(item.categoryId)){
+    const created=configuration.createProduct({requestId:randomUUID(),name:item.name,categoryId:item.categoryId});
+    if(!created.ok)throw Error('LA_SICILIA_MENU_IMPORT_FAILED');
+    if(!configuration.updateProduct({...created.data,sellingPriceCents:item.sellingPriceCents,trackInventory:false,active:true}).ok)
+     throw Error('LA_SICILIA_MENU_ACTIVATION_FAILED');
+   }else if(!isNew&&matches.length===1&&matches[0]!.sellingPriceCents!==null&&matches[0]!.sellingPriceCents!==item.sellingPriceCents){
+    if(!configuration.updateProduct({...matches[0]!,sellingPriceCents:item.sellingPriceCents}).ok)
+     throw Error('LA_SICILIA_MENU_UPDATE_FAILED');
+   }
+  }
+  db.prepare('INSERT INTO settings VALUES (?,?)').run(ownerMenuUpdate,'1');
+ }).immediate();
+}
 function initializeDatabase(file:string,binding:OperationalDatabaseBinding,key:Buffer,includeMenu:boolean){
  const d=new Database(file);
  try{
@@ -94,6 +126,7 @@ function initializeDatabase(file:string,binding:OperationalDatabaseBinding,key:B
      if(product.sellingPriceCents===null)continue;
      if(!configuration.updateProduct({...product,trackInventory:false,active:true}).ok)throw Error('LA_SICILIA_MENU_ACTIVATION_FAILED');
     }
+    d.prepare('INSERT INTO settings VALUES (?,?)').run(ownerMenuUpdate,'1');
    }
    inspectDatabase(d,true,'dynamic-v11');
   }).immediate();
