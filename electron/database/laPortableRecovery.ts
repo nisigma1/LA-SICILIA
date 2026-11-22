@@ -1,13 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {createCipheriv,createDecipheriv,hkdfSync,randomBytes,randomUUID} from 'node:crypto';
+import {createCipheriv,createDecipheriv,hkdfSync,randomBytes,randomUUID,type CipherGCM} from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
-import {Readable} from 'node:stream';
 import type {FileHandle} from 'node:fs/promises';
 import Database from 'better-sqlite3';
 import type {LocalOperationalContext} from '../main/localOperationalContext';
 import {createOfflineRecoveryStage,discardOfflineRecoveryStage,offlineFilesForContext,offlinePath,offlineProfileExists,publishRecoveredOfflineProfile,type OfflineProtector} from '../main/laOfflineProfile';
 import {validateStaffStore} from '../security/staffStore';
+import {registerDynamicFunctions} from './dynamicSchema';
 
 const magic=Buffer.from('LASICILIA-REC01\n');
 const kitMagic=Buffer.from('LASICILIA-KEY01\n');
@@ -44,7 +44,7 @@ function publishFile(staging:string,target:string){
  try{const fd=fs.openSync(target,'r+');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}}
  catch(error){discard(target);throw error;}
 }
-async function snapshotPair(context:LocalOperationalContext,operational:string,security:string,assertAuthority:()=>void){
+function snapshotPair(context:LocalOperationalContext,operational:string,security:string,assertAuthority:()=>void){
  const files=offlineFilesForContext(context);
  if(!files||context.database.inTransaction)throw Error('FOX_LA_RECOVERY_CONTEXT');
  const lock=new Database(files.database,{fileMustExist:true});
@@ -58,7 +58,12 @@ async function snapshotPair(context:LocalOperationalContext,operational:string,s
     assertAuthority();
     for(const [source,target] of [[files.database,operational],[files.staff,security]] as const){
      const reader=new Database(source,{readonly:true,fileMustExist:true});
-     try{await reader.backup(target);}finally{reader.close();}
+     try{
+      // Both write reservations above remain in force while SQLite snapshots
+      // the committed contents, including the WAL, in one operation.
+      registerDynamicFunctions(reader);
+      reader.prepare('VACUUM INTO ?').run(target);
+     }finally{reader.close();}
     }
     assertAuthority();
    }finally{staff.exec('ROLLBACK');}
@@ -67,6 +72,35 @@ async function snapshotPair(context:LocalOperationalContext,operational:string,s
  files.verifyDatabase(operational);
  const captured=new Database(security,{readonly:true,fileMustExist:true});
  try{validateStaffStore(captured,files.binding,2);}finally{captured.close();}
+}
+
+async function writeAll(handle:FileHandle,bytes:Buffer){
+ let offset=0;
+ while(offset<bytes.length){
+  const {bytesWritten}=await handle.write(bytes,offset,bytes.length-offset);
+  if(!bytesWritten)throw Error('FOX_LA_RECOVERY_WRITE');
+  offset+=bytesWritten;
+ }
+}
+async function encryptSnapshots(archive:string,cipher:CipherGCM,header:Buffer[],snapshots:string[]){
+ const output=await fs.promises.open(archive,'a');
+ try{
+  for(const segment of header)await writeAll(output,cipher.update(segment));
+  const chunk=Buffer.allocUnsafe(1024*1024);
+  for(const file of snapshots){
+   const input=await fs.promises.open(file,'r');
+   try{
+    let bytesRead=0;
+    do{
+     ({bytesRead}=await input.read(chunk,0,chunk.length,null));
+     if(bytesRead)await writeAll(output,cipher.update(chunk.subarray(0,bytesRead)));
+    }while(bytesRead);
+   }finally{await input.close();}
+  }
+  await writeAll(output,cipher.final());
+  await writeAll(output,cipher.getAuthTag());
+  await output.sync();
+ }finally{await output.close();}
 }
 
 export async function createPortableOfflineBackup(context:LocalOperationalContext,archiveFile:string,kitFile:string,assertAuthority:()=>void,installRoot?:string){
@@ -85,20 +119,15 @@ export async function createPortableOfflineBackup(context:LocalOperationalContex
   assertAuthority();
   writeExclusive(op,Buffer.alloc(0));ownedOp=true;
   writeExclusive(staff,Buffer.alloc(0));ownedStaff=true;
-  await snapshotPair(context,op,staff,assertAuthority);
+  snapshotPair(context,op,staff,assertAuthority);
   const opBytes=fs.statSync(op).size,staffBytes=fs.statSync(staff).size;
   if([opBytes,staffBytes].some(n=>n<512||n>maxStoreBytes))throw Error('FOX_LA_RECOVERY_SIZE');
   const header=Buffer.from(JSON.stringify({format:1,edition:'LA_SICILIA_OFFLINE_V1',schema:11,staffSchema:2,binding:files.binding,
    sourceProof:files.databaseProof(),opBytes,staffBytes}));
   const headerLength=Buffer.alloc(4);headerLength.writeUInt32BE(header.length);
-  async function* plaintext(){
-   yield headerLength;yield header;
-   for(const file of [op,staff])yield* fs.createReadStream(file);
-  }
   const cipher=createCipheriv('aes-256-gcm',key,nonce);cipher.setAAD(prefix);
   writeExclusive(tempArchive,prefix);ownedArchive=true;
-  await pipeline(Readable.from(plaintext()),cipher,fs.createWriteStream(tempArchive,{flags:'a'}));
-  const fd=fs.openSync(tempArchive,'a');try{fs.writeFileSync(fd,cipher.getAuthTag());fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+  await encryptSnapshots(tempArchive,cipher,[headerLength,header],[op,staff]);
   writeExclusive(tempKit,kitBytes);ownedKit=true;
   assertAuthority();
   publishFile(tempArchive,archive);publishedArchive=true;
