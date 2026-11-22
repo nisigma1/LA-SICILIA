@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 
 const menuSize = JSON.parse(readFileSync(new URL('../docs/catalog/la-sicilia-menu.json', import.meta.url), 'utf8')).items.length;
 
-export async function verifyControls({attach, openWorkspace, poll, record}) {
+export async function verifyControls({attach, openWorkspace, poll, record, afternoonPin}) {
   const page = await openWorkspace(attach);
   const {evaluate} = page;
   const ready = expression => poll(evaluate, expression).catch(error => {
@@ -61,6 +61,16 @@ export async function verifyControls({attach, openWorkspace, poll, record}) {
   await set('#product-search','');
 
   await ready('!document.querySelector("[data-manage-categories], [data-import-menu]")');
+
+  await click('[data-create-product]');
+  await set('#create-name','Produkt i papërfunduar QA');
+  await set('#create-category',pizza);
+  await submit('product-create-form');
+  await ready('document.querySelector("#active")?.value==="no" && document.querySelector("#sellingPriceCents")?.value===""');
+  await click('[data-remove-product]');
+  await click('[data-confirm-remove-product]');
+  await ready(`!${query('dialog[open], [aria-label="Edito Produkt i papërfunduar QA"]')}`);
+  await ready('fox.products.list().then(p=>p.some(x=>x.name==="Produkt i papërfunduar QA" && x.archived && !x.active))');
 
   await click('[data-create-product]');
   await set('#create-name','Artikull QA');
@@ -122,7 +132,8 @@ export async function verifyControls({attach, openWorkspace, poll, record}) {
   await set('#sellingPriceCents','9.00');
   await click('[data-remove-product]');
   await click('[data-confirm-remove-product]');
-  await ready('fox.products.list().then(p=>p.some(x=>x.name==="Artikull QA" && !x.active && x.sellingPriceCents===650 && x.stockQuantity===7))');
+  await ready('fox.products.list().then(p=>p.some(x=>x.name==="Artikull QA" && x.archived && !x.active && x.sellingPriceCents===650 && x.stockQuantity===7))');
+  await ready(`!${query('[aria-label="Edito Artikull QA"]')}`);
   await click('[data-nav=tables]');
   await click(`[data-position-id="${b1.id}"]`);
   await ready('Boolean(document.querySelector("[data-order-product]"))');
@@ -183,6 +194,34 @@ export async function verifyControls({attach, openWorkspace, poll, record}) {
   await ready('document.querySelector("dialog[open] h2")?.textContent==="Mbyllja e ruajtur"');
   await close();
   record('Cancel and confirm CASH; report periods and shift filters, sale detail and receipt; expense create/correction/history; cash movement, close and reconciliation');
+
+  await text('Ndërro punonjësin / Dil','.staff-operator button');
+  await ready('Boolean(document.querySelector("#staff-pin"))');
+  assert.equal(await evaluate('fox.products.update({id:"unauthorized",archive:true}).then(()=>false,()=>true)'),true);
+  const afternoon = await evaluate('fox.staff.list().then(staff=>staff[1].id)');
+  await set('#staff-name',afternoon);
+  await set('#staff-pin',afternoonPin);
+  await text('Hyr','.staff-login button');
+  await ready('document.querySelector(".staff-operator")?.textContent.includes("Punonjësi masdite")');
+  await click('[data-nav=inventory]');
+  await click('[data-archived-products]');
+  await click('[aria-label="Hap Produkt i papërfunduar QA"]');
+  await click('[data-restore-product]');
+  await ready(`!${query('dialog[open], [aria-label="Hap Produkt i papërfunduar QA"]')}`);
+  await click('[data-archived-products]');
+  await click('[aria-label="Edito Produkt i papërfunduar QA"]');
+  await ready('document.querySelector("#active")?.value==="no"');
+  await set('#sellingPriceCents','3.50');
+  await set('#trackInventory','yes');
+  await set('#stockCount','5');
+  await set('#active','yes');
+  await submit('product-form');
+  await ready('fox.products.list().then(p=>p.some(x=>x.name==="Produkt i papërfunduar QA" && x.active && x.stockQuantity===5 && x.sellingPriceCents===350))');
+  await click('[aria-label="Edito Produkt i papërfunduar QA"]');
+  await click('[data-remove-product]');
+  await click('[data-confirm-remove-product]');
+  await ready('fox.products.list().then(p=>p.some(x=>x.name==="Produkt i papërfunduar QA" && x.archived && !x.active && x.stockQuantity===5))');
+  record('Both shifts can archive products in Stock; afternoon can restore, edit price and count stock; signed-out edits are denied');
 
   await text('Administrimi','.la-admin summary');
   await text('Cilësimet e lokalit','.la-admin button');

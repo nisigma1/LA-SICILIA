@@ -9,6 +9,7 @@ export interface ProductUpdate {
   lowStockThreshold: number | null; active: boolean;
   stockCount?: { expected: number | null; quantity: number };
 }
+export interface ProductArchive { id: string; archive: boolean }
 export interface SupplyRequest {
   requestId: string; productId: string; quantity: number; drawerPaymentCents?: number;
   enableTracking?: true; expectedStock?: number | null;

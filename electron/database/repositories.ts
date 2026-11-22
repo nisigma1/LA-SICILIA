@@ -3,6 +3,8 @@ import type Database from 'better-sqlite3';
 import type { TableSummary, CatalogProduct, ReportSummary, Settings } from '../../src/domain/types';
 import {databaseProfile,createPositionReader} from './positions';
 
+export const productArchivePrefix = 'la_product_archive_v1:';
+
 export function createRepositories(db: Database.Database) {
   const profile=databaseProfile(db),dynamic=profile==='legacy-v6'?undefined:createPositionReader(db,profile);
   const repositories={
@@ -19,14 +21,17 @@ export function createRepositories(db: Database.Database) {
       if (rows.some(row => row.activeOrderTotalCents !== null && !Number.isSafeInteger(row.activeOrderTotalCents))) throw new Error('Active order total exceeds safe integer cents');
       return rows.map(row => ({ ...row, enabled: row.enabled === 1 }));
     },
-    listProducts(): CatalogProduct[] {
+    listProducts(includeArchiveState = false): CatalogProduct[] {
+      const archiveState = includeArchiveState
+        ? `, EXISTS(SELECT 1 FROM settings s WHERE s.key='${productArchivePrefix}' || p.id) AS archived`
+        : '';
       const rows = db.prepare(`SELECT p.id,p.name,p.category_id AS categoryId,c.name AS categoryName,
         p.selling_price_cents AS sellingPriceCents,p.purchase_cost_cents AS purchaseCostCents,
         p.track_inventory AS trackInventory,p.low_stock_threshold AS lowStockThreshold,p.active,
-        p.created_at AS createdAt,p.updated_at AS updatedAt,b.quantity AS stockQuantity
+        p.created_at AS createdAt,p.updated_at AS updatedAt,b.quantity AS stockQuantity${archiveState}
         FROM products p JOIN categories c ON c.id=p.category_id
-        LEFT JOIN inventory_balances b ON b.product_id=p.id ORDER BY c.sort_order,p.rowid`).all() as (Omit<CatalogProduct, 'active' | 'trackInventory'> & { active: number; trackInventory: number | null })[];
-      return rows.map(row => ({ ...row, active: row.active === 1, trackInventory: row.trackInventory === null ? null : row.trackInventory === 1 }));
+        LEFT JOIN inventory_balances b ON b.product_id=p.id ORDER BY c.sort_order,p.rowid`).all() as (Omit<CatalogProduct, 'active' | 'trackInventory' | 'archived'> & { active: number; trackInventory: number | null; archived?: number })[];
+      return rows.map(({archived, ...row}) => ({ ...row, active: row.active === 1, trackInventory: row.trackInventory === null ? null : row.trackInventory === 1, ...(archived === 1 ? {archived: true as const} : {}) }));
     },
     getSettings(): Settings {
       const row = db.prepare("SELECT value FROM settings WHERE key='business_name'").get() as { value: string } | undefined;

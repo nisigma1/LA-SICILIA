@@ -3,10 +3,10 @@ import { validateProductCreate, validateProductUpdate, validateSupply, type Muta
 import {randomUUID} from 'node:crypto';
 import {createCategoryService} from './categories';
 import type { CatalogProduct, Category, Settings } from '../../src/domain/types';
-import type { createRepositories } from './repositories';
+import { productArchivePrefix, type createRepositories } from './repositories';
 import {exactQuantity,assertCashTotals} from './numericSafety';
 export function createConfigurationService(db: Database.Database, repositories: ReturnType<typeof createRepositories>,offlineEdition=false) {
-  const find = (id: string) => repositories.listProducts().find(product => product.id === id);
+  const find = (id: string) => repositories.listProducts(offlineEdition).find(product => product.id === id);
   const failure = (errors: Record<string, string>): MutationResult<CatalogProduct> => ({ ok: false, errors, message: 'Kontrollo të dhënat e vendosura.' });
   function saveBalance(productId: string, quantity: number, now: string) {
     const result = db.prepare('UPDATE inventory_balances SET quantity=?,updated_at=? WHERE product_id=?').run(quantity, now, productId);
@@ -59,12 +59,32 @@ export function createConfigurationService(db: Database.Database, repositories: 
       }).immediate();
     },
     updateProduct(input: unknown): MutationResult<CatalogProduct> {
+      if (offlineEdition && repositories.profile === 'dynamic-v11' && input && typeof input === 'object' && Object.hasOwn(input, 'archive')) {
+        const {id, archive} = input as Record<string, unknown>;
+        if (Object.keys(input).sort().join(',') !== 'archive,id' || typeof id !== 'string' || !id.trim() || id.length > 200 || typeof archive !== 'boolean')
+          return failure({form:'Kërkesa nuk është e vlefshme.'});
+        return db.transaction(() => {
+          const product = find(id);
+          if (!product) return failure({form:'Produkti nuk u gjet.'});
+          if (archive === Boolean(product.archived)) return {ok:true,data:product} as const;
+          const key = productArchivePrefix + id;
+          if (archive) {
+            const now = new Date().toISOString();
+            db.prepare('UPDATE products SET active=0,updated_at=? WHERE id=?').run(now,id);
+            db.prepare('INSERT INTO settings(key,value) VALUES(?,?)').run(key,now);
+          } else {
+            db.prepare('DELETE FROM settings WHERE key=?').run(key);
+          }
+          return {ok:true,data:find(id)!} as const;
+        }).immediate();
+      }
       const errors = repositories.profile==='dynamic-v11'?validateProductUpdate(input,createCategoryService(db,offlineEdition).list(),offlineEdition):validateProductUpdate(input);
       if (Object.keys(errors).length) return failure(errors);
       const value = input as ProductUpdate;
       return db.transaction(() => {
         const product = find(value.id);
         if (!product) return failure({ form: 'Produkti nuk u gjet.' });
+        if (product.archived) return failure({form:'Ktheje produktin në Stok para se ta ndryshosh.'});
         if(repositories.profile==='dynamic-v11'&&product.categoryId!==value.categoryId&&!db.prepare('SELECT 1 FROM categories WHERE id=? AND active=1').get(value.categoryId))return failure({categoryId:'Zgjidh një kategori aktive.'});
         const count = value.stockCount;
         const now = new Date().toISOString();

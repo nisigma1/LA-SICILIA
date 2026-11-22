@@ -338,7 +338,7 @@ try {
     record('Per-user install and registered QA path match the unpacked QA executable');
   }
   if (controlsQa) {
-    await installedRenderer(attach => verifyControls({ attach, openWorkspace, poll, record }));
+    await installedRenderer(attach => verifyControls({ attach, openWorkspace, poll, record, afternoonPin: testPins.afternoon }));
     assert.ok(fs.statSync(path.join(recoveryFiles, 'archive', 'synthetic.lasiciliabackup')).size > 512);
     assert.ok(fs.statSync(path.join(recoveryFiles, 'archive', 'synthetic.lasiciliarecovery')).size > 512);
     await installedRenderer(async attach => {
@@ -352,6 +352,7 @@ try {
       const { evaluate } = page;
       assert.equal(await evaluate('fox.settings.get().then(s=>s.businessName)'), 'LA SICILIA QA');
       assert.equal(await evaluate('fox.finance.report({period:"ALL"}).then(r=>r.sales.cashCents)'), 650);
+      assert.equal(await evaluate('fox.products.list().then(p=>p.some(x=>x.name==="Produkt i papërfunduar QA" && x.archived && x.stockQuantity===5))'), true);
       return page;
     });
     record('Both shift PINs, rejection of a wrong PIN, logout and protected IPC verified');

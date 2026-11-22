@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import {productArchivePrefix} from '../database/repositories';
 /** Main-created numeric projections only; never serialize an IPC payload. */
 export function operationProjection(db:Database.Database,channel:string,args:readonly unknown[]):object {
  const row=args[0]&&typeof args[0]==='object'?args[0] as Record<string,unknown>:undefined;
@@ -6,6 +7,7 @@ export function operationProjection(db:Database.Database,channel:string,args:rea
  const draftTable=channel==='fox:orders:submit-draft'&&typeof row?.tableId==='string'?row.tableId:undefined;
  const openOrder=draftTable?db.prepare("SELECT o.id, COUNT(i.id) AS lines FROM orders o LEFT JOIN order_items i ON i.order_id=o.id WHERE o.table_id=? AND o.status='OPEN' GROUP BY o.id").get(draftTable):undefined;
  const product=productId?db.prepare('SELECT id,selling_price_cents,purchase_cost_cents,track_inventory,active FROM products WHERE id=?').get(productId):undefined;
+ const archiveChange=channel==='fox:products:update'&&typeof row?.archive==='boolean'&&productId;
  return {
   completedSales:(db.prepare("SELECT count(*) n FROM orders WHERE status='CLOSED'").get() as {n:number}).n,
   stockUnits:(db.prepare('SELECT COALESCE(sum(quantity),0) n FROM inventory_balances').get() as {n:number}).n,
@@ -15,7 +17,8 @@ export function operationProjection(db:Database.Database,channel:string,args:rea
   receiptAutoPrint:(db.prepare("SELECT value FROM settings WHERE key='receipt_auto_print'").get() as {value:string}|undefined)?.value==='true',
   ...(draftTable?{order:openOrder??null}:{}),
   ...(channel==='fox:products:import-menu'?{products:(db.prepare('SELECT count(*) n FROM products').get() as {n:number}).n}:{}),
-  ...(product?{product}:{})
+  ...(product?{product}:{}),
+  ...(archiveChange?{archived:Boolean(db.prepare('SELECT 1 FROM settings WHERE key=?').get(productArchivePrefix+productId))}:{})
  };
 }
 export function resourceKind(channel:string):'ORDER'|'PRODUCT'|'STOCK'|'EXPENSE'|'CASH'|'RESERVATION'|'FLOOR'|'BUSINESS'{

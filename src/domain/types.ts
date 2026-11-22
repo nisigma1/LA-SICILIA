@@ -33,7 +33,7 @@ export interface Product {
   active: boolean; createdAt: string; updatedAt: string;
 }
 export interface InventoryBalance { productId: string; quantity: number | null; updatedAt: string }
-export interface CatalogProduct extends Product { categoryName: string; stockQuantity: number | null }
+export interface CatalogProduct extends Product { categoryName: string; stockQuantity: number | null; archived?: true }
 export interface Order {
   id: string; tableId: string; status: OrderStatus;
   createdAt: string; updatedAt: string; closedAt: string | null;

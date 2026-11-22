@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import type { CatalogProduct, CategoryCode } from '../domain/types';
 import {useCategories} from '../app/useCategories';
 import { parseEuro, moneyInput, formatMoney } from '../domain/money';
-import { parseQuantity, stockState, unitProfit, validateProductUpdate, type FieldErrors, type ProductUpdate } from '../domain/configuration';
+import { parseQuantity, stockState, unitProfit, validateProductUpdate, type FieldErrors, type ProductArchive, type ProductUpdate } from '../domain/configuration';
 import { Button, Field, SidePanel, StockBadge, useFieldErrorFocus } from './ui';
 export function ProductEditor({ product, allowRemove = false, allowStockCount = false, onClose, onSaved }: { product: CatalogProduct; allowRemove?: boolean; allowStockCount?: boolean; onClose: () => void; onSaved: (product: CatalogProduct) => void }) {
   const categories=useCategories();
@@ -18,6 +18,7 @@ export function ProductEditor({ product, allowRemove = false, allowStockCount = 
   const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
   const [confirmRemoval, setConfirmRemoval] = useState(false);
+  const canArchive = allowRemove && window.fox.laOffline === true;
   const submitting = useRef(false);
   const clearError = (key: string) => setErrors(current => { if (!current[key]) return current; const next = { ...current }; delete next[key]; return next; });
   useFieldErrorFocus(errors, busy, 'product-form');
@@ -49,17 +50,21 @@ export function ProductEditor({ product, allowRemove = false, allowStockCount = 
     Object.assign(nextErrors, validateProductUpdate(input,categories.data??[],allowStockCount));
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
-    await updateProduct(async () => input);
+    await updateProduct(() => input);
   }
   async function remove() {
     if (!allowRemove || !confirmRemoval) return;
+    if (canArchive) {
+      await updateProduct(() => ({id: product.id, archive: true}));
+      return;
+    }
     await updateProduct(async () => {
       const current = (await window.fox.products.list()).find(item => item.id === product.id);
       if (!current) throw Error('Product missing');
       return { ...current, active: false };
     });
   }
-  async function updateProduct(getInput: () => Promise<ProductUpdate>) {
+  async function updateProduct(getInput: () => ProductUpdate | ProductArchive | Promise<ProductUpdate>) {
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
@@ -67,7 +72,7 @@ export function ProductEditor({ product, allowRemove = false, allowStockCount = 
     try {
       const result = await window.fox.products.update(await getInput());
       if (result.ok) onSaved(result.data);
-      else if (confirmRemoval) setErrors({ form: result.errors.form ?? result.message });
+      else if (confirmRemoval || product.archived) setErrors({ form: result.errors.form ?? result.message });
       else setErrors(result.errors);
     } catch (error) {
       console.error('FOX product save failed', error);
@@ -77,16 +82,23 @@ export function ProductEditor({ product, allowRemove = false, allowStockCount = 
       setBusy(false);
     }
   }
+  if (canArchive && product.archived) return <SidePanel title="Produkti i arkivuar" subtitle={product.name} busy={busy} onClose={onClose} footer={<>
+    <Button onClick={onClose} disabled={busy}>Anulo</Button>
+    <Button variant="primary" data-restore-product onClick={() => void updateProduct(() => ({id: product.id, archive: false}))} disabled={busy}>Kthe në Stok</Button>
+  </>}>
+    <p className="notice">Produkti kthehet në Stok si joaktiv. Mund ta aktivizosh kur të duhet për shitje.</p>
+    {errors.form && <p role="alert" className="form-error">{errors.form}</p>}
+  </SidePanel>;
   return <SidePanel title="Edito produktin" subtitle={`${product.name} · ${product.categoryName} · ${product.active ? 'Aktiv' : 'Joaktiv'}`} busy={busy} onClose={onClose} footer={confirmRemoval ? <>
     <Button autoFocus onClick={() => { setConfirmRemoval(false); setErrors({}); }} disabled={busy}>Anulo</Button>
     <Button variant="danger" data-confirm-remove-product onClick={() => void remove()} disabled={busy}>{busy ? 'Duke hequr…' : 'Po, hiqe'}</Button>
   </> : <>
-    {allowRemove && product.active && <Button variant="danger" className="product-remove-action" data-remove-product
+    {allowRemove && (product.active || canArchive) && <Button variant="danger" className="product-remove-action" data-remove-product
       disabled={busy} onClick={() => { setErrors({}); setConfirmRemoval(true); }}>Hiq produktin</Button>}
     <Button onClick={onClose} disabled={busy}>Anulo</Button><Button variant="primary" type="submit" form="product-form" disabled={busy||!categories.data}>{busy ? 'Duke ruajtur…' : 'Ruaj ndryshimet'}</Button>
   </>}>
     {confirmRemoval ? <div>
-      <p className="notice">Hiq “{product.name}” nga menyja e porosive? Produktin mund ta aktivizosh përsëri te Stoku.</p>
+      <p className="notice">{canArchive ? `Hiq “${product.name}” nga Stoku dhe menyja e porosive? Mund ta kthesh nga «Të arkivuara».` : `Hiq “${product.name}” nga menyja e porosive? Produktin mund ta aktivizosh përsëri te Stoku.`}</p>
       {errors.form && <p role="alert" className="form-error">{errors.form}</p>}
     </div> : <form id="product-form" onSubmit={save} noValidate>
       {categories.error&&<p role="alert" className="form-error">Kategoritë nuk u lexuan. <Button onClick={categories.retry}>Provo përsëri</Button></p>}

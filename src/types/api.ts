@@ -1,5 +1,5 @@
 import type { CompleteOrderRequest, CheckoutResult, ReportPeriod, SalesReport, TableSummary, OrderWorkspace, SubmitOrderDraft, AddOrderProduct, OrderItemCommand, CatalogProduct, ReportSummary, Settings } from '../domain/types';
-import type { MutationResult, ProductCreate, ProductUpdate, SupplyRequest } from '../domain/configuration';
+import type { MutationResult, ProductArchive, ProductCreate, ProductUpdate, SupplyRequest } from '../domain/configuration';
 import type { Printer, ReceiptSettings, ReceiptSettingsInput, ReceiptSettingsResult, ReceiptAction, ReceiptResult, PrintJob, ReceiptState } from '../domain/receipts';
 import type {DataDiagnostics,DataActionResult} from '../domain/protection';
 import type {FinanceQuery,FinanceReport,ExpenseInput,ExpenseRecord,LossInput,LossRecord,CashInput,CashClose,CashPreview,CashMovementInput,CashEvent} from '../domain/finance';
@@ -31,7 +31,7 @@ export interface FoxApi {
     decrementItem(input: OrderItemCommand): Promise<MutationResult<OrderWorkspace>>;
     removeItem(input: OrderItemCommand): Promise<MutationResult<OrderWorkspace>>;
   };
-  products: { importMenu?(input:MenuImportRequest):Promise<MutationResult<{count:number}>>; list(): Promise<CatalogProduct[]>; update(input: ProductUpdate): Promise<MutationResult<CatalogProduct>>; create?(input: ProductCreate): Promise<MutationResult<CatalogProduct>>; creationCategories?():Promise<import('../domain/types').Category[]> };
+  products: { importMenu?(input:MenuImportRequest):Promise<MutationResult<{count:number}>>; list(): Promise<CatalogProduct[]>; update(input: ProductUpdate | ProductArchive): Promise<MutationResult<CatalogProduct>>; create?(input: ProductCreate): Promise<MutationResult<CatalogProduct>>; creationCategories?():Promise<import('../domain/types').Category[]> };
   inventory: { addSupply(input: SupplyRequest): Promise<MutationResult<CatalogProduct>> };
   settings: { get(): Promise<Settings>; updateBusinessName(input:{businessName:string}):Promise<MutationResult<Settings>> };
   receipts: {

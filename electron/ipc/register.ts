@@ -90,7 +90,7 @@ export function registerIpc(window: BrowserWindow, repositories: ReturnType<type
   }
   const handlers = [
     [POSITION_CONTEXT_IPC,()=>({profile:repositories.profile,...(variant?{variant}:{})})],
-    [IPC.tables, () => repositories.listTables()], [IPC.products, () => projectCatalog(repositories.listProducts())],
+    [IPC.tables, () => repositories.listTables()], [IPC.products, () => projectCatalog(repositories.listProducts(offlineEdition))],
     [IPC.settings, () => repositories.getSettings()], [IPC.reports, () => repositories.getSummary()],
   ] as const;
   // The QA staff authority owns the role check and atomic audit. No legacy route.
