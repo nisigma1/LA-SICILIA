@@ -74,7 +74,7 @@ export function verifyWindowsUpdateSigner(file: string, signer: string) {
   const powershell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   execFileSync(powershell, [
     '-NoProfile', '-NonInteractive', '-Command',
-    "$ErrorActionPreference='Stop'; $s=Get-AuthenticodeSignature -LiteralPath $env:LA_VERIFY_INSTALLER; if($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -cne $env:LA_VERIFY_SIGNER -or !$s.TimeStamperCertificate){exit 1}",
+    "$ErrorActionPreference='Stop'; Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1'); $s=Get-AuthenticodeSignature -LiteralPath $env:LA_VERIFY_INSTALLER; if($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -cne $env:LA_VERIFY_SIGNER -or !$s.TimeStamperCertificate){exit 1}",
   ], {env:{...process.env, LA_VERIFY_INSTALLER:file, LA_VERIFY_SIGNER:signer}, windowsHide:true, timeout:20000, stdio:'ignore'});
 }
 
@@ -93,7 +93,8 @@ async function startInstaller(file: string): Promise<number> {
   });
 }
 
-export function createLaDesktopUpdate(rawConfig: LaUpdateConfig, offlineRoot: string, protector: OfflineProtector) {
+export function createLaDesktopUpdate(rawConfig: LaUpdateConfig, offlineRoot: string, protector: OfflineProtector,
+                                      installed?: {sourceCommit:string;sourceSha256:string}) {
   const config = validateUpdateConfig(rawConfig);
   const cache = managedDirectory(path.join(path.dirname(offlineRoot), 'updates-v1'));
   const pending = path.join(cache, 'pending.json');
@@ -142,6 +143,9 @@ export function createLaDesktopUpdate(rawConfig: LaUpdateConfig, offlineRoot: st
     const info = pendingRelease();
     if (!info) return 'continue';
     if (info.sequence <= config.sequence) {
+      if (info.sequence === config.sequence && installed &&
+          (installed.sourceCommit !== info.commit || installed.sourceSha256 !== info.sourceSha256))
+        throw Error('Installed LA SICILIA update does not match the staged release');
       fs.unlinkSync(pending);
       fs.rmSync(assetPath(cache, info),{force:true});
       fs.rmSync(attempt,{force:true});

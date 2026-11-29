@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {createLaDesktopUpdate,verifyWindowsUpdateSigner} from '../electron/main/laDesktopUpdate';
 import {fileSha256} from '../electron/main/laUpdateBackup';
-import {laUpdateAppId,readUpdateDescriptor,type LaUpdateDescriptor} from '../electron/main/laUpdateProtocol';
+import {laUpdateAppId,readUpdateDescriptor,validateUpdateConfig,type LaUpdateDescriptor} from '../electron/main/laUpdateProtocol';
 import {admitOfflineFiles,openOfflineContext,setupOpenOfflineProfile} from '../electron/main/laOfflineProfile';
 import {createRepositories} from '../electron/database/repositories';
 import {createConfigurationService} from '../electron/database/configuration';
@@ -84,7 +84,9 @@ it('stages a signed update and verifies a complete backup before asking Windows 
       expect(restored.database.prepare('SELECT payload_hash FROM receipt_documents WHERE sale_id=?').get(saleId)).toMatchObject({payload_hash:expect.stringMatching(/^[a-f0-9]{64}$/)});
       expect(createRepositories(restored.database).listProducts().find(p=>p.id===productId)?.stockQuantity).toBe(9);
     }finally{restored.close();}
-    expect(await createLaDesktopUpdate({...config,sequence:2},qa.root,protector).apply(verifySigner,launch)).toBe('continue');
+    const installedConfig={...config,sequence:2};
+    await expect(createLaDesktopUpdate(installedConfig,qa.root,protector,{sourceCommit:'3'.repeat(40),sourceSha256:candidate.sourceSha256}).apply(verifySigner,launch)).rejects.toThrow('staged release');
+    expect(await createLaDesktopUpdate(installedConfig,qa.root,protector,{sourceCommit:candidate.commit,sourceSha256:candidate.sourceSha256}).apply(verifySigner,launch)).toBe('continue');
     expect(launch).toHaveBeenCalledOnce();
     expect(fs.existsSync(path.join(qa.cache,'pending.json'))).toBe(false);
   }finally{qa.close();}
@@ -95,6 +97,7 @@ it('rejects invalid trust, wrong edition and cached tampering, ignores older rel
   try{
     const updater=createLaDesktopUpdate(config,qa.root,protector);
     const envelope=signed(candidate);
+    expect(()=>validateUpdateConfig({...config,publicKey:privateKey.export({type:'pkcs8',format:'pem'}).toString()})).toThrow();
     expect(()=>readUpdateDescriptor(Buffer.from(signed({...candidate,appId:'com.foxkafeteri.pos'})),config)).toThrow();
     expect(()=>readUpdateDescriptor(Buffer.from(signed(candidate,generateKeyPairSync('ed25519').privateKey)),config)).toThrow();
     expect(()=>readUpdateDescriptor(Buffer.from(signed({...candidate,url:'https://elsewhere.example/LA-SICILIA-MALERA-POS-Setup-0.7.2-rc.5-x64.exe'})),config)).toThrow();

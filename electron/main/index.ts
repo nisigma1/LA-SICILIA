@@ -173,7 +173,10 @@ else app.whenReady().then(async ()=>{
       typeof LA_DESKTOP_UPDATE!=='undefined' && LA_DESKTOP_UPDATE) {
     try {
       initializeLogging(app.getPath('userData'));
-      updater=createLaDesktopUpdate(LA_DESKTOP_UPDATE,offlineDirectory,windowsOfflineProtector());
+      const stamp=JSON.parse(fs.readFileSync(path.join(process.resourcesPath,'fox-release.json'),'utf8'));
+      if(stamp.edition!=='la-sicilia-offline-acceptance'||stamp.signing!=='SIGNED'||stamp.updateSequence!==LA_DESKTOP_UPDATE.sequence||
+          !/^[a-f0-9]{40}$/.test(stamp.sourceCommit)||!/^[a-f0-9]{64}$/.test(stamp.sourceSha256))throw Error('FOX_LA_UPDATE_INSTALLED_STAMP');
+      updater=createLaDesktopUpdate(LA_DESKTOP_UPDATE,offlineDirectory,windowsOfflineProtector(),stamp);
       if (await updater.apply()==='installing') { app.quit(); return; }
     } catch (error) { logError('LA_UPDATE_STARTUP',error); }
   }

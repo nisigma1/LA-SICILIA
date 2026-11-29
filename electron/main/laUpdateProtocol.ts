@@ -37,6 +37,7 @@ export function validateUpdateConfig(config: LaUpdateConfig): LaUpdateConfig {
   if (!Number.isSafeInteger(config.sequence) || config.sequence < 1 ||
       typeof config.signer !== 'string' || !config.signer.trim() || config.signer.length > 512 ||
       typeof config.publicKey !== 'string' || config.publicKey.length > 1024 ||
+      !/^-----BEGIN PUBLIC KEY-----\r?\n[A-Za-z0-9+/=\r\n]+-----END PUBLIC KEY-----\r?\n?$/.test(config.publicKey) ||
       createPublicKey(config.publicKey).asymmetricKeyType !== 'ed25519') throw Error('Invalid LA SICILIA update configuration');
   return config;
 }
