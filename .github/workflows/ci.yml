@@ -22,23 +22,28 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run ci:la
-      - name: Save Electron verification evidence
-        id: electron-evidence
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Verify LA SICILIA and Electron
+        id: verify-electron
+        run: npm run ci:la
+      - name: Summarize Electron verification
         if: always()
-        continue-on-error: ${{ github.event_name == 'push' }}
-        with:
-          name: la-sicilia-electron-evidence
-          path: outputs/la-offline/fox-qa-la-installer-*/*
-          if-no-files-found: ignore
-          retention-days: 14
-      - name: Report unavailable Electron artifact
-        if: always() && steps.electron-evidence.outcome == 'failure'
+        env:
+          VERIFICATION_OUTCOME: ${{ steps.verify-electron.outcome }}
         shell: pwsh
         run: |
-          "::warning::Electron evidence upload failed. Use the test log for verification details."
-          "Electron evidence could not be uploaded. Test results are available in the log." >> $env:GITHUB_STEP_SUMMARY
+          "## LA SICILIA and Electron verification" >> $env:GITHUB_STEP_SUMMARY
+          "" >> $env:GITHUB_STEP_SUMMARY
+          "Result **$env:VERIFICATION_OUTCOME**" >> $env:GITHUB_STEP_SUMMARY
+          "" >> $env:GITHUB_STEP_SUMMARY
+          if (Test-Path -LiteralPath 'outputs/la-offline') {
+            $reports = Get-ChildItem -LiteralPath 'outputs/la-offline' -Recurse -File -Filter electron-qa-evidence.json
+            foreach ($report in $reports) {
+              $evidence = Get-Content -LiteralPath $report.FullName -Raw | ConvertFrom-Json
+              foreach ($check in $evidence.checks) { "- $check" >> $env:GITHUB_STEP_SUMMARY }
+            }
+          }
+          "" >> $env:GITHUB_STEP_SUMMARY
+          "The verification log contains the full test results." >> $env:GITHUB_STEP_SUMMARY
   installer-acceptance:
     if: github.ref == 'refs/heads/codex/la-sicilia'
     runs-on: windows-2022
@@ -54,7 +59,6 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run package:win -- --acceptance
       - name: Install, restart, uninstall and reinstall with synthetic data
-        id: installer-test
         shell: pwsh
         run: |
           $manifest = @(Get-ChildItem release -Recurse -Filter la-installer-acceptance.json)
@@ -80,43 +84,12 @@ jobs:
             throw 'Successful installation evidence or post-test installer checksum mismatch'
           }
 
-          $checksum = "$($exe[0].FullName).sha256"
-          "$hash  $($exe[0].Name)" | Set-Content -LiteralPath $checksum -Encoding ascii
-          "exe=$($exe[0].FullName)" >> $env:GITHUB_OUTPUT
-          "checksum=$checksum" >> $env:GITHUB_OUTPUT
-          "manifest=$($manifest[0].FullName)" >> $env:GITHUB_OUTPUT
-          "evidence=$evidencePath" >> $env:GITHUB_OUTPUT
-      - name: Preserve the verified unsigned installer
-        id: upload-installer
-        if: success() && steps.installer-test.outcome == 'success'
-        continue-on-error: ${{ github.event_name == 'push' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: la-sicilia-windows-x64-installer
-          path: |
-            ${{ steps.installer-test.outputs.exe }}
-            ${{ steps.installer-test.outputs.checksum }}
-            ${{ steps.installer-test.outputs.manifest }}
-            ${{ steps.installer-test.outputs.evidence }}
-          if-no-files-found: error
-          retention-days: 30
-      - name: Save Windows lifecycle evidence
-        id: installer-evidence
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        continue-on-error: ${{ github.event_name == 'push' }}
-        with:
-          name: la-sicilia-installer-evidence
-          path: |
-            release/la-installer-acceptance-*/la-installer-acceptance.json
-            release/la-installer-acceptance-*/installed-qa-evidence.json
-            release/la-installer-acceptance-*/signature-verification.json
-            release/la-installer-acceptance-*/build-source-inventory.json
-          if-no-files-found: ignore
-          retention-days: 14
-      - name: Report unavailable Windows artifacts
-        if: always() && (steps.upload-installer.outcome == 'failure' || steps.installer-evidence.outcome == 'failure')
-        shell: pwsh
-        run: |
-          "::warning::One or more Windows artifacts could not be uploaded. Use the Windows lifecycle log for verification details."
-          "One or more Windows artifacts are unavailable for download. The installation and data preservation results are available in the test log." >> $env:GITHUB_STEP_SUMMARY
+          "## Windows installer verification" >> $env:GITHUB_STEP_SUMMARY
+          "" >> $env:GITHUB_STEP_SUMMARY
+          "- Commit $head" >> $env:GITHUB_STEP_SUMMARY
+          "- Tested installer $($exe[0].Name)" >> $env:GITHUB_STEP_SUMMARY
+          "- SHA-256 $hash" >> $env:GITHUB_STEP_SUMMARY
+          "- Physical-device acceptance $($evidence.physicalDeviceAcceptance)" >> $env:GITHUB_STEP_SUMMARY
+          foreach ($check in $evidence.checks) { "- $check" >> $env:GITHUB_STEP_SUMMARY }
+          "" >> $env:GITHUB_STEP_SUMMARY
+          "[Download the published manual installer]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/latest)." >> $env:GITHUB_STEP_SUMMARY

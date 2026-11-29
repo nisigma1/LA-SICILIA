@@ -17,7 +17,7 @@ npm ci
 npm run ci:la
 ```
 
-**LA SICILIA Windows CI** verifikon kodin dhe instalimin në Windows me profil sintetik. Provat janë te ekzekutimi përkatës në **Actions**. Paketa e shkarkueshme dhe SHA-256 i saj ruhen te **Releases**.
+**LA SICILIA Windows CI** verifikon kodin dhe instalimin në Windows me profil sintetik. Rezultatet, provat e riinstalimit dhe SHA-256 i paketës së testuar shfaqen në përmbledhjen dhe logjet e ekzekutimit te **Actions**. Paketa manuale e publikuar dhe SHA-256 i saj shkarkohen nga **Releases**.
 
 Ndërto paketën manuale me `npm run package:win -- --acceptance`. Për provë lokale me profil të përkohshëm përdor `npm run package:win -- --qa`.
 
