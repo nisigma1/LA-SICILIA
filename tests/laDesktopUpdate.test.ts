@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {createLaDesktopUpdate,verifyWindowsUpdateSigner} from '../electron/main/laDesktopUpdate';
-import {fileSha256} from '../electron/main/laUpdateBackup';
+import {fileHash} from '../electron/database/backups';
 import {laUpdateAppId,readUpdateDescriptor,validateUpdateConfig,type LaUpdateDescriptor} from '../electron/main/laUpdateProtocol';
 import {admitOfflineFiles,openOfflineContext,setupOpenOfflineProfile} from '../electron/main/laOfflineProfile';
 import {createRepositories} from '../electron/database/repositories';
@@ -75,8 +75,8 @@ it('stages a signed update and verifies a complete backup before asking Windows 
     const copy=path.join(backups,fs.readdirSync(backups)[0]!);
     const evidence=JSON.parse(fs.readFileSync(path.join(copy,'verification.json'),'utf8'));
     for(const name of ['fox.sqlite','fox-staff-security.sqlite','la-offline.json','la-profile-key']){
-      expect(await fileSha256(path.join(qa.root,'profile-v1',name))).toBe(evidence.files[name]);
-      expect(await fileSha256(path.join(copy,'profile-v1',name))).toBe(evidence.files[name]);
+      expect(await fileHash(path.join(qa.root,'profile-v1',name))).toBe(evidence.files[name]);
+      expect(await fileHash(path.join(copy,'profile-v1',name))).toBe(evidence.files[name]);
     }
     const restored=openOfflineContext(admitOfflineFiles(copy,protector));
     try{

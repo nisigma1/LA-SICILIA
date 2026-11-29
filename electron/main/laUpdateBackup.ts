@@ -1,14 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {createHash} from 'node:crypto';
 import {admitOfflineFiles, offlinePath, offlineProfileExists, type OfflineProtector} from './laOfflineProfile';
-import {durableWrite} from '../database/backups';
-
-export async function fileSha256(file: string): Promise<string> {
-  const hash = createHash('sha256');
-  for await (const bytes of fs.createReadStream(file)) hash.update(bytes);
-  return hash.digest('hex');
-}
+import {durableWrite,fileHash} from '../database/backups';
 
 // Called under the application instance lock, before the operational DB opens.
 // Preserve the complete bound profile, including staff and DPAPI material.
@@ -25,9 +18,9 @@ export async function copyLaProfileForUpdate(root: string, target: string, prote
   for (const name of [...required, ...databaseFiles]) {
     const original = offlinePath(source, name, true);
     const copy = path.join(targetProfile, name);
-    const before = await fileSha256(original);
+    const before = await fileHash(original);
     fs.copyFileSync(original, copy, fs.constants.COPYFILE_EXCL);
-    if (before !== await fileSha256(copy) || before !== await fileSha256(original))
+    if (before !== await fileHash(copy) || before !== await fileHash(original))
       throw Error('Pre-update backup contents did not match');
     const fd = fs.openSync(copy,'r+');
     try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }

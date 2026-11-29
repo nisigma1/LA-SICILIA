@@ -3,9 +3,9 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {execFileSync, spawn} from 'node:child_process';
 import {pipeline} from 'node:stream/promises';
-import {durableWrite} from '../database/backups';
+import {durableWrite,fileHash} from '../database/backups';
 import {logError} from './logging';
-import {copyLaProfileForUpdate, fileSha256} from './laUpdateBackup';
+import {copyLaProfileForUpdate} from './laUpdateBackup';
 import type {OfflineProtector} from './laOfflineProfile';
 import {maxDescriptorBytes, readUpdateDescriptor, validateUpdateConfig, type LaUpdateConfig, type LaUpdateDescriptor} from './laUpdateProtocol';
 
@@ -63,7 +63,7 @@ function assetPath(cache: string, info: LaUpdateDescriptor) {
 }
 
 async function verifyInstaller(file: string, info: LaUpdateDescriptor) {
-  if (regularFile(file).size !== info.bytes || await fileSha256(file) !== info.sha256) throw Error('LA SICILIA installer checksum failed');
+  if (regularFile(file).size !== info.bytes || await fileHash(file) !== info.sha256) throw Error('LA SICILIA installer checksum failed');
   const header = Buffer.alloc(2);
   const fd = fs.openSync(file, 'r');
   try { fs.readSync(fd, header); } finally { fs.closeSync(fd); }
