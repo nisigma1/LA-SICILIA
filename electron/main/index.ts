@@ -25,9 +25,12 @@ import {laSiciliaVariant} from './laSicilia';
 import {admitOfflineFiles,applyOwnerMenuUpdate,clearInterruptedOfflineRecovery,offlineProfileExists,openOfflineContext,setupOpenOfflineProfile} from './laOfflineProfile';
 import {ensureOfflineDirectory,resolveOfflineDirectory,restoreOpenOfflineProfile,windowsOfflineProtector} from './laOfflineSetup';
 import {ACTIVATION_QA_IPC} from '../../src/domain/activationQa';
+import {createLaDesktopUpdate} from './laDesktopUpdate';
+import type {LaUpdateConfig} from './laUpdateProtocol';
 declare const FOX_RELEASE: boolean;
 declare const LA_OFFLINE_EDITION:boolean;
 declare const LA_INSTALLER_QA:boolean;
+declare const LA_DESKTOP_UPDATE:LaUpdateConfig|null;
 const offlineEdition=typeof LA_OFFLINE_EDITION!=='undefined'&&LA_OFFLINE_EDITION;
 const installerQa=offlineEdition&&typeof LA_INSTALLER_QA!=='undefined'&&LA_INSTALLER_QA;
 
@@ -163,7 +166,20 @@ async function start() {
   }
 }
 if (!app.requestSingleInstanceLock()) app.quit();
-else app.whenReady().then(()=>{if(offlineDirectory)clearInterruptedOfflineRecovery(offlineDirectory);return start();}).catch(async error => {
+else app.whenReady().then(async ()=>{
+  if(offlineDirectory) clearInterruptedOfflineRecovery(offlineDirectory);
+  let updater: ReturnType<typeof createLaDesktopUpdate> | undefined;
+  if (offlineDirectory && offlineEdition && !installerQa && app.isPackaged && process.platform==='win32' &&
+      typeof LA_DESKTOP_UPDATE!=='undefined' && LA_DESKTOP_UPDATE) {
+    try {
+      initializeLogging(app.getPath('userData'));
+      updater=createLaDesktopUpdate(LA_DESKTOP_UPDATE,offlineDirectory,windowsOfflineProtector());
+      if (await updater.apply()==='installing') { app.quit(); return; }
+    } catch (error) { logError('LA_UPDATE_STARTUP',error); }
+  }
+  await start();
+  if (mainWindow && !mainWindow.isDestroyed()) updater?.startChecks();
+}).catch(async error => {
   if(process.env.FOX_VERIFY_DIR)console.error('FOX isolated startup verification failed',error);
   logError('STARTUP_FAILED',error);
   if(database?.open)database.close();

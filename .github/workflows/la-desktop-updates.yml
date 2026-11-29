@@ -1,0 +1,100 @@
+name: LA SICILIA desktop updates
+on:
+  push:
+    branches: [codex/la-sicilia]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified installer to the dedicated download channel
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: la-sicilia-desktop-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'nisigma1/LA-SICILIA' && github.ref == 'refs/heads/codex/la-sicilia' && (github.event_name == 'workflow_dispatch' || vars.LA_AUTO_PUBLISH == 'true')
+    runs-on: windows-2022
+    environment: la-sicilia-production
+    timeout-minutes: 40
+    env:
+      LA_UPDATE_DISTRIBUTION_REPO: ${{ vars.LA_UPDATE_DISTRIBUTION_REPO }}
+      LA_UPDATE_PUBLIC_KEY: ${{ vars.LA_UPDATE_PUBLIC_KEY }}
+      LA_UPDATE_SEQUENCE: ${{ github.run_number }}
+      FOX_SIGNER_SUBJECT: ${{ vars.FOX_SIGNER_SUBJECT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Configure dedicated update feed
+        shell: pwsh
+        run: |
+          if ($env:LA_UPDATE_DISTRIBUTION_REPO -notmatch '^[A-Za-z0-9-]+/LA-SICILIA-UPDATES$') { throw 'Configure the dedicated distribution repository' }
+          "LA_UPDATE_FEED_URL=https://github.com/$env:LA_UPDATE_DISTRIBUTION_REPO/releases/latest/download/la-sicilia-update.json" >> $env:GITHUB_ENV
+      - run: npm ci
+      - run: npm run ci:la
+      - name: Build the signed updater-enabled installer
+        run: npm run package:win -- --update-release
+        env:
+          FOX_SIGNING_PROVIDER: ${{ vars.FOX_SIGNING_PROVIDER }}
+          FOX_SIGNING_TIMESTAMP: ${{ vars.FOX_SIGNING_TIMESTAMP }}
+          FOX_AZURE_ENDPOINT: ${{ vars.FOX_AZURE_ENDPOINT }}
+          FOX_AZURE_ACCOUNT: ${{ vars.FOX_AZURE_ACCOUNT }}
+          FOX_AZURE_PROFILE: ${{ vars.FOX_AZURE_PROFILE }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      - name: Verify installed Windows lifecycle
+        id: package
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem release/la-installer-acceptance-* -Filter la-installer-acceptance.json)
+          if ($files.Count -ne 1) { throw 'Expected one signed package manifest' }
+          $manifest=$files[0]
+          node scripts/verify-la-installed-qa.mjs $manifest.DirectoryName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "directory=$($manifest.DirectoryName)" >> $env:GITHUB_OUTPUT
+      - name: Sign the verified update description
+        run: node scripts/prepare-la-desktop-update.mjs "${{ steps.package.outputs.directory }}"
+        env:
+          LA_UPDATE_PRIVATE_KEY: ${{ secrets.LA_UPDATE_PRIVATE_KEY }}
+      - name: Save verified installer in private build artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: la-sicilia-signed-desktop
+          path: |
+            ${{ steps.package.outputs.directory }}/*.exe
+            ${{ steps.package.outputs.directory }}/*.exe.sha256
+            ${{ steps.package.outputs.directory }}/la-sicilia-update.json
+            ${{ steps.package.outputs.directory }}/la-installer-acceptance.json
+            ${{ steps.package.outputs.directory }}/installed-qa-evidence.json
+      - name: Publish the approved installer and signed description
+        if: github.event_name == 'push' || inputs.publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.LA_UPDATE_DISTRIBUTION_TOKEN }}
+          PACKAGE_DIR: ${{ steps.package.outputs.directory }}
+        run: |
+          $private=gh api "repos/$env:LA_UPDATE_DISTRIBUTION_REPO" --jq '.private'
+          if ($LASTEXITCODE -ne 0 -or $private -ne 'false') { throw 'The dedicated download repository must be publicly readable' }
+          $tag="la-update-$env:LA_UPDATE_SEQUENCE"
+          $previous=gh api "repos/$env:LA_UPDATE_DISTRIBUTION_REPO/releases?per_page=100" --jq '.[].tag_name'
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to verify release sequence' }
+          foreach($tagName in $previous) {
+            if($tagName -match '^la-update-(\d+)$' -and [long]$Matches[1] -ge [long]$env:LA_UPDATE_SEQUENCE) { throw 'An equal or newer update already exists' }
+          }
+          $manifest=Get-Content -Raw -LiteralPath (Join-Path $env:PACKAGE_DIR 'la-installer-acceptance.json') | ConvertFrom-Json
+          $installer=Join-Path $env:PACKAGE_DIR $manifest.artifact
+          $descriptor=Join-Path $env:PACKAGE_DIR 'la-sicilia-update.json'
+          gh release create $tag --repo $env:LA_UPDATE_DISTRIBUTION_REPO --latest --title "LA SICILIA $env:LA_UPDATE_SEQUENCE" --notes 'Verified Windows desktop update.' $installer $descriptor
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

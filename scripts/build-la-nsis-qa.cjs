@@ -11,8 +11,8 @@ const { getMakeNsisPath } = require('app-builder-lib/out/toolsets/windows');
 const config = JSON.parse(fs.readFileSync('electron-builder.json', 'utf8'));
 assert.match(config.appId, /^com\.malerastudio\.lasicilia\.pos(?:\.installerqa)?$/);
 assert.equal(require('app-builder-lib/package.json').version, '26.15.3');
-assert.equal(config.forceCodeSigning, false);
-assert.equal(config.win.signExecutable, false);
+assert.equal(typeof config.forceCodeSigning, 'boolean');
+assert.equal(config.win.signExecutable, config.forceCodeSigning);
 
 // Use electron-builder's existing static extraction path for the QA bootstrap.
 // Windows policy still applies to the finished installer and installed program.
@@ -37,7 +37,9 @@ NsisTarget.prototype.computeScriptAndSignUninstaller = async function (defines, 
       const bytes = fs.readFileSync(uninstaller);
       assert.equal(crc32(bytes.subarray(512, -4)), bytes.readUInt32LE(bytes.length - 4), 'Extracted QA uninstaller failed its NSIS CRC');
     };
-    return await prepare.call(this, defines, commands, installer, header, architectures);
+    const result = await prepare.call(this, defines, commands, installer, header, architectures);
+    if(config.forceCodeSigning) fs.copyFileSync(defines.UNINSTALLER_OUT_FILE, path.join('work','Uninstall LA SICILIA MALERA POS.exe'),fs.constants.COPYFILE_EXCL);
+    return result;
   } finally {
     WineVmManager.prototype.exec = execute;
   }

@@ -386,12 +386,23 @@ try {
   const before = [hash(database), hash(staffStore)];
   evidence.financial = financialSnapshot();
   if (!sourceQa) {
+    const profileFiles = ['fox.sqlite','fox-staff-security.sqlite','la-offline.json','la-profile-key'].map(name => path.join(data,'profile-v1',name));
+    const profileBefore = profileFiles.map(hash);
+    run(installer, ['/currentuser','/S','--updated',`/D=${install}`], 'in-place update');
+    assert.equal(hash(exe), hash(unpacked));
+    assert.deepEqual(profileFiles.map(hash),profileBefore);
+    await installedRenderer(attach => verifySale(attach, false));
+    assert.deepEqual(financialSnapshot(), evidence.financial);
+    record('A real silent in-place update preserved both SQLite files, the local identity and key, and retained the sale and stock after reopening');
+    const afterUpdate = [hash(database),hash(staffStore)];
     await uninstall();
-    assert.deepEqual([hash(database), hash(staffStore)], before);
+    assert.deepEqual([hash(database), hash(staffStore)], afterUpdate);
     record('Uninstall removes its executable and preserves both synthetic SQLite files byte for byte');
     installVersion();
+    assert.deepEqual([hash(database), hash(staffStore)], afterUpdate);
+  } else {
+    assert.deepEqual([hash(database), hash(staffStore)], before);
   }
-  assert.deepEqual([hash(database), hash(staffStore)], before);
   await installedRenderer(attach => verifySale(attach, false));
   assert.deepEqual(financialSnapshot(), evidence.financial);
   record(`${sourceQa ? 'Restart' : 'Reinstall'} retains the CASH sale after shift login, stock balance and internal receipt`);
