@@ -170,7 +170,7 @@ else app.whenReady().then(async ()=>{
   if(offlineDirectory) clearInterruptedOfflineRecovery(offlineDirectory);
   let updater: ReturnType<typeof createLaDesktopUpdate> | undefined;
   if (offlineDirectory && offlineEdition && !installerQa && app.isPackaged && process.platform==='win32' &&
-      typeof LA_DESKTOP_UPDATE!=='undefined' && LA_DESKTOP_UPDATE) {
+      !process.argv.includes('--restore-la-sicilia') && typeof LA_DESKTOP_UPDATE!=='undefined' && LA_DESKTOP_UPDATE) {
     try {
       initializeLogging(app.getPath('userData'));
       const stamp=JSON.parse(fs.readFileSync(path.join(process.resourcesPath,'fox-release.json'),'utf8'));
