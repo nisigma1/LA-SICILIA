@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createCipheriv,createDecipheriv,hkdfSync,randomBytes,randomUUID,type CipherGCM} from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
+import {setImmediate as yieldToEventLoop} from 'node:timers/promises';
 import type {FileHandle} from 'node:fs/promises';
 import Database from 'better-sqlite3';
 import type {LocalOperationalContext} from '../main/localOperationalContext';
@@ -74,33 +75,38 @@ function snapshotPair(context:LocalOperationalContext,operational:string,securit
  try{validateStaffStore(captured,files.binding,2);}finally{captured.close();}
 }
 
-async function writeAll(handle:FileHandle,bytes:Buffer){
+function writeAll(handle:number,bytes:Buffer,position:number){
  let offset=0;
  while(offset<bytes.length){
-  const {bytesWritten}=await handle.write(bytes,offset,bytes.length-offset);
+  const bytesWritten=fs.writeSync(handle,bytes,offset,bytes.length-offset,position+offset);
   if(!bytesWritten)throw Error('FOX_LA_RECOVERY_WRITE');
   offset+=bytesWritten;
  }
+ return position+offset;
 }
 async function encryptSnapshots(archive:string,cipher:CipherGCM,header:Buffer[],snapshots:string[]){
- const output=await fs.promises.open(archive,'a');
+ // Keep the staged prefix intact and write bounded chunks. Yield between
+ // chunks so the POS remains responsive during a large backup.
+ const output=fs.openSync(archive,'r+');
+ let position=prefixSize;
  try{
-  for(const segment of header)await writeAll(output,cipher.update(segment));
+  for(const segment of header)position=writeAll(output,cipher.update(segment),position);
   const chunk=Buffer.allocUnsafe(1024*1024);
   for(const file of snapshots){
-   const input=await fs.promises.open(file,'r');
+   const input=fs.openSync(file,'r');
    try{
-    let bytesRead=0;
-    do{
-     ({bytesRead}=await input.read(chunk,0,chunk.length,null));
-     if(bytesRead)await writeAll(output,cipher.update(chunk.subarray(0,bytesRead)));
-    }while(bytesRead);
-   }finally{await input.close();}
+    let bytesRead=fs.readSync(input,chunk,0,chunk.length,null);
+    while(bytesRead){
+     position=writeAll(output,cipher.update(chunk.subarray(0,bytesRead)),position);
+     await yieldToEventLoop();
+     bytesRead=fs.readSync(input,chunk,0,chunk.length,null);
+    }
+   }finally{fs.closeSync(input);}
   }
-  await writeAll(output,cipher.final());
-  await writeAll(output,cipher.getAuthTag());
-  await output.sync();
- }finally{await output.close();}
+  position=writeAll(output,cipher.final(),position);
+  writeAll(output,cipher.getAuthTag(),position);
+  fs.fsyncSync(output);
+ }finally{fs.closeSync(output);}
 }
 
 export async function createPortableOfflineBackup(context:LocalOperationalContext,archiveFile:string,kitFile:string,assertAuthority:()=>void,installRoot?:string){

@@ -94,7 +94,7 @@ async function start() {
   mainWindow=window;
   if(provisionedLicense)ipcMain.handle(ACTIVATION_QA_IPC,(event,...args:unknown[])=>{if(window.isDestroyed()||event.sender!==window.webContents||event.senderFrame!==window.webContents.mainFrame||event.senderFrame?.url!==window.webContents.getURL()||args.length!==0)throw Error('FOX_AUTH_DENIED');return provisionedLicense!.status();});
   if(!FOX_RELEASE&&qaDirectory&&process.env.FOX_VERIFY_CUTOVER_DIALOGS) (await import('./cutover-dialogs')).cutoverDialogs(qaDirectory);
-  window.on('closed',()=>app.quit());
+  window.on('closed',()=>{if(mainWindow===window)mainWindow=undefined;});
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event,url) => {if(url!==window.webContents.getURL())event.preventDefault();});
   window.webContents.on('will-attach-webview', event => event.preventDefault());

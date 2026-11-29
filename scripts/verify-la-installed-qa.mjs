@@ -151,8 +151,22 @@ async function installedRenderer(visit, profileRoot = profile, launchArgs = [], 
     const { command } = await visit(attach);
     closing = true;
     if (willRestart) return;
-    // Closing the only window can also close its debugger before the reply.
-    try { await command('Page.close'); } catch (error) { if (child.exitCode === null) throw error; }
+    if (process.platform === 'win32') {
+      // Exercise the same close request as the title-bar button. Page.close
+      // closes the DevTools target directly, bypassing the native close event.
+      socket?.close();
+      const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+        `$instance = Get-Process -Id ${child.pid} -ErrorAction SilentlyContinue
+         if (!$instance -or $instance.Path -ne $env:LA_QA_CLOSE_EXE) { exit 2 }
+         if (!$instance.CloseMainWindow()) { exit 3 }`], {
+        env: { ...env, LA_QA_CLOSE_EXE: fs.realpathSync.native(child.spawnfile) },
+        windowsHide: true, timeout: 12000, encoding: 'utf8',
+      });
+      assert.equal(result.status, 0, result.error?.message ?? 'Could not request a native close for the QA window');
+    } else {
+      // Closing the only window can also close its debugger before the reply.
+      try { await command('Page.close'); } catch (error) { if (child.exitCode === null) throw error; }
+    }
   } finally {
     socket?.close();
     for (let attempt = 0; attempt < 150 && child.exitCode === null; attempt++) await wait(100);

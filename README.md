@@ -1,24 +1,28 @@
 # LA SICILIA · MALERA POS
 
-POS lokal për Windows x64, me Electron, React, TypeScript dhe SQLite (skema 11). Punonjësi zgjedh turnin dhe hyn me PIN me katër shifra. Në hapjen e parë, vendosen lokalisht PIN-et për paradite dhe masdite. Aplikacioni ofron porosi, pagesë CASH, stok, raporte dhe kuponë të brendshëm. Kopja portative e enkriptuar rikthehet me arkivin dhe çelësin e ruajtur veçmas. Profili i ri hapet me 47 artikuj me çmime të konfirmuara dhe pa ndjekje stoku.
+POS lokal për Windows x64, me porosi, pagesa CASH, stok, raporte dhe kuponë të brendshëm. Profili i ri hapet me 65 artikuj me çmime të konfirmuara dhe pa ndjekje stoku.
 
-## Zhvillimi dhe verifikimi
+## Instaluesi manual
 
-Përdor Windows x64 dhe versionin e Node nga .nvmrc.
+Hap [versionin më të fundit në GitHub Releases](https://github.com/nisigma1/LA-SICILIA/releases/latest) dhe shkarko skedarin `.exe` nga **Assets**. Depoja është private dhe shkarkimi kërkon qasje në të. Instaluesi është pa nënshkrim Authenticode. Përdor politikat e Windows-it në laptopin e lokalit.
 
-    npm ci
-    npm run ci:la
+Në hapjen e parë vendosen PIN-et për ndërrimin e paradites dhe të pasdites. Për përditësim manual në një pajisje që e përdor aplikacionin, krijo një kopje rezervë, mbylle POS-in dhe hape instaluesin nga e njëjta llogari Windows. Për rikthim portativ duhen arkivi i enkriptuar dhe çelësi i ruajtur veçmas.
 
-CI ndërton edicionin LA SICILIA, kontrollon burimin dhe ekzekuton regresionet e POS-it e provën Electron me profil sintetik. Dega e vetme është codex/la-sicilia. Provat e Electron bashkëngjiten në GitHub Actions.
+## Kodi dhe provat
 
-## Instaluesi për provën në lokal
+Dega e projektit është `codex/la-sicilia`. Aplikacioni përdor Electron, React, TypeScript dhe SQLite me skemën 11. Për zhvillim në Windows x64 përdor versionin e Node nga `.nvmrc`.
 
-Çdo push në degën e projektit nis testet e kodit dhe provën e instaluesit në të njëjtin ekzekutim. Te **Actions → LA SICILIA Windows CI**, hap ekzekutimin e suksesshëm të commit-it dhe shkarko artefaktin `la-sicilia-windows-x64-installer`. ZIP-i përmban instaluesin, SHA-256 dhe provat e instalimit, hyrjes me PIN, pagesës testuese dhe ruajtjes pas riinstalimit. Ky instalues përdor profilin lokal LA SICILIA të Windows-it dhe është pa nënshkrim Authenticode. Respekto politikat e Windows-it në pajisjen ku do të provohet.
+```sh
+npm ci
+npm run ci:la
+```
 
-Për paketim lokal në Windows x64:
+**LA SICILIA Windows CI** verifikon kodin dhe instalimin në Windows me profil sintetik. Provat janë te ekzekutimi përkatës në **Actions**. Paketa e shkarkueshme dhe SHA-256 i saj ruhen te **Releases**.
 
-    npm run package:win -- --acceptance
+Ndërto paketën manuale me `npm run package:win -- --acceptance`. Për provë lokale me profil të përkohshëm përdor `npm run package:win -- --qa`.
 
-Për prova të zhvillimit me profil të përkohshëm përdoret `npm run package:win -- --qa`.
+## Dokumentacioni
 
-Burimi universal dhe dokumentacioni historik FOX ruhen në projekt. Recetat e vjetra të automatizimit ndodhen te docs/legacy-workflows për referencë.
+- [Katalogu i LA SICILIA-s](docs/catalog/README.md)
+- [Konfigurimi i përditësimeve automatike](docs/LA_SICILIA_UPDATES.md)
+- [Automatizimet historike FOX](docs/legacy-workflows/)
