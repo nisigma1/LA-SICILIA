@@ -11,3 +11,13 @@
 7. Nëse nuk ke backup të vlefshëm, mesazhi përsëritet ose mungon histori që prisje, ndalo regjistrimet dhe kërko mbështetje teknike. Jep versionin, tekstin e mesazhit dhe kohën kur ndodhi. Mos dërgo historikun ose kontaktet e klientëve pa autorizim.
 
 Shih [Mbrojtja e të dhënave](DATA_PROTECTION.md) për krijimin dhe ruajtjen e backup-eve.
+
+## Pastrimi i shitjeve testuese në Dell para hapjes
+
+Përdori këto komanda nga kopja lokale e kodit të LA SICILIA-s në Dell, me Node.js 24 dhe me llogarinë Windows të lokalit. Mbylle POS-in. Vazhdo vetëm kur pronari ka konfirmuar që të gjitha shitjet e mbyllura në raport janë prova.
+
+1. Ekzekuto `node scripts/reset-la-test-sales.mjs --review`. Kontrollo numrin e shitjeve dhe shumën në centë.
+2. Ekzekuto `node scripts/reset-la-test-sales.mjs --apply <fingerprint>` me vlerën që dha kontrolli. Kur shitjet e provës janë lidhur me një arkë të mbyllur, komanda ndalet për shqyrtimin e arkës.
+3. Hape POS-in dhe verifiko **Raportet → Të gjitha** dhe gjendjen e stokut.
+
+Komanda krijon një kopje të verifikuar të databazës te `%LOCALAPPDATA%\LA SICILIA Backups\Shitje testuese` para ndryshimit. Kopja përmban historikun e provave. Produktet dhe sasitë e stokut verifikohen para ruajtjes së reset-it.
