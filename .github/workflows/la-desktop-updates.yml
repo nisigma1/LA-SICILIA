@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the verified installer to the dedicated download channel
+        description: Publish the verified installer to LA SICILIA Releases
         type: boolean
         default: false
 
@@ -18,11 +18,12 @@ concurrency:
 jobs:
   release:
     if: github.repository == 'nisigma1/LA-SICILIA' && github.ref == 'refs/heads/codex/la-sicilia' && (github.event_name == 'workflow_dispatch' || vars.LA_AUTO_PUBLISH == 'true')
+    permissions:
+      contents: write
     runs-on: windows-2022
     environment: la-sicilia-production
     timeout-minutes: 40
     env:
-      LA_UPDATE_DISTRIBUTION_REPO: ${{ vars.LA_UPDATE_DISTRIBUTION_REPO }}
       LA_UPDATE_PUBLIC_KEY: ${{ vars.LA_UPDATE_PUBLIC_KEY }}
       LA_UPDATE_SEQUENCE: ${{ github.run_number }}
       FOX_SIGNER_SUBJECT: ${{ vars.FOX_SIGNER_SUBJECT }}
@@ -34,11 +35,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - name: Configure dedicated update feed
+      - name: Configure LA SICILIA update feed
         shell: pwsh
         run: |
-          if ($env:LA_UPDATE_DISTRIBUTION_REPO -notmatch '^[A-Za-z0-9-]+/LA-SICILIA-UPDATES$') { throw 'Configure the dedicated distribution repository' }
-          "LA_UPDATE_FEED_URL=https://github.com/$env:LA_UPDATE_DISTRIBUTION_REPO/releases/latest/download/la-sicilia-update.json" >> $env:GITHUB_ENV
+          "LA_UPDATE_FEED_URL=https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/la-sicilia-update.json" >> $env:GITHUB_ENV
       - run: npm ci
       - run: npm run ci:la
       - name: Build the signed updater-enabled installer
@@ -83,13 +83,14 @@ jobs:
         if: github.event_name == 'push' || inputs.publish
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.LA_UPDATE_DISTRIBUTION_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           PACKAGE_DIR: ${{ steps.package.outputs.directory }}
         run: |
-          $private=gh api "repos/$env:LA_UPDATE_DISTRIBUTION_REPO" --jq '.private'
-          if ($LASTEXITCODE -ne 0 -or $private -ne 'false') { throw 'The dedicated download repository must be publicly readable' }
+          $repo = $env:GITHUB_REPOSITORY
+          $private = gh api "repos/$repo" --jq '.private'
+          if ($LASTEXITCODE -ne 0 -or $private -ne 'false') { throw 'The LA SICILIA download channel must be publicly readable' }
           $tag="la-update-$env:LA_UPDATE_SEQUENCE"
-          $previous=gh api "repos/$env:LA_UPDATE_DISTRIBUTION_REPO/releases?per_page=100" --jq '.[].tag_name'
+          $previous = gh api "repos/$repo/releases?per_page=100" --paginate --jq '.[] | select(.draft == false) | .tag_name'
           if ($LASTEXITCODE -ne 0) { throw 'Unable to verify release sequence' }
           foreach($tagName in $previous) {
             if($tagName -match '^la-update-(\d+)$' -and [long]$Matches[1] -ge [long]$env:LA_UPDATE_SEQUENCE) { throw 'An equal or newer update already exists' }
@@ -97,5 +98,19 @@ jobs:
           $manifest=Get-Content -Raw -LiteralPath (Join-Path $env:PACKAGE_DIR 'la-installer-acceptance.json') | ConvertFrom-Json
           $installer=Join-Path $env:PACKAGE_DIR $manifest.artifact
           $descriptor=Join-Path $env:PACKAGE_DIR 'la-sicilia-update.json'
-          gh release create $tag --repo $env:LA_UPDATE_DISTRIBUTION_REPO --latest --title "LA SICILIA $env:LA_UPDATE_SEQUENCE" --notes 'Verified Windows desktop update.' $installer $descriptor
+          $checksum = "$installer.sha256"
+          gh release create $tag --repo $repo --target $env:GITHUB_SHA --draft --title "LA SICILIA $env:LA_UPDATE_SEQUENCE" --notes 'Verified Windows desktop update.' $installer $descriptor $checksum
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $draft = gh release view $tag --repo $repo --json isDraft,targetCommitish,assets | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or !$draft.isDraft -or $draft.targetCommitish -cne $env:GITHUB_SHA -or @($draft.assets).Count -ne 3) {
+            throw 'Draft release does not match the verified Windows build'
+          }
+          foreach ($file in $installer, $descriptor, $checksum) {
+            $asset = $draft.assets | Where-Object name -CEQ ([IO.Path]::GetFileName($file))
+            $digest = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($asset.state -cne 'uploaded' -or $asset.digest -cne "sha256:$digest") {
+              throw "GitHub asset verification failed for $($asset.name)"
+            }
+          }
+          gh release edit $tag --repo $repo --draft=false --latest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

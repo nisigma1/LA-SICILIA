@@ -4,7 +4,7 @@ POS lokal për Windows x64, me porosi, pagesa CASH, stok, raporte dhe kuponë t�
 
 ## Instaluesi manual
 
-Hap [versionin më të fundit në GitHub Releases](https://github.com/nisigma1/LA-SICILIA/releases/latest) dhe shkarko skedarin `.exe` nga **Assets**. Depoja është private dhe shkarkimi kërkon qasje në të. Instaluesi është pa nënshkrim Authenticode. Përdor politikat e Windows-it në laptopin e lokalit.
+Hap [versionin më të fundit në GitHub Releases](https://github.com/nisigma1/LA-SICILIA/releases/latest) dhe shkarko skedarin `.exe` nga **Assets**. Instaluesit publikë shkarkohen pa llogari GitHub. Gjendja e nënshkrimit tregohet te secili release.
 
 Pas hyrjes, **Printeri** në menunë kryesore hap cilësimet e printerit 80 mm. Te **Mbyll llogarinë**, zgjidh **Me printim** ose **Pa printim** për secilën pagesë. POS-i ruan kuponin e brendshëm në të dyja rastet.
 

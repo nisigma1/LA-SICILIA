@@ -6,8 +6,8 @@ import path from 'node:path';
 import {laUpdateAppId,laUpdateSchema,readUpdateDescriptor,validateUpdateConfig} from '../electron/main/laUpdateProtocol.ts';
 
 const directory=fs.realpathSync.native(process.argv[2]);
-const repo=process.env.LA_UPDATE_DISTRIBUTION_REPO;
-assert.match(repo??'',/^[A-Za-z0-9-]+\/LA-SICILIA-UPDATES$/i,'Use a dedicated LA SICILIA distribution repository');
+const repo=process.env.GITHUB_REPOSITORY;
+assert.equal(repo,'nisigma1/LA-SICILIA','Use the LA SICILIA release channel');
 const config=validateUpdateConfig({feed:process.env.LA_UPDATE_FEED_URL,publicKey:process.env.LA_UPDATE_PUBLIC_KEY,
   signer:process.env.FOX_SIGNER_SUBJECT,sequence:Number(process.env.LA_UPDATE_SEQUENCE)});
 assert.equal(config.feed,`https://github.com/${repo}/releases/latest/download/la-sicilia-update.json`);
