@@ -40,7 +40,10 @@ const api: FoxApi = {
   },
   reports: { getSalesReport: period => ipcRenderer.invoke(IPC.salesReport, period), getSummary: () => ipcRenderer.invoke(IPC.reports) },
 };
-if(offline)api.data.backupPortable=()=>ipcRenderer.invoke(DATA_IPC.backupPortable);
+if(offline){
+  api.data.backupPortable=()=>ipcRenderer.invoke(DATA_IPC.backupPortable);
+  api.reports.restartSales=()=>ipcRenderer.invoke(IPC.restartSalesReports);
+}
 if(offline||!FOX_RELEASE&&process.argv.includes('--fox-staff-qa'))api.staff={...(offline?{enrollShifts:input=>ipcRenderer.invoke(LA_SHIFT_ENROLL_IPC,input)}:{}),status:()=>ipcRenderer.invoke(STAFF_IPC.status),list:()=>ipcRenderer.invoke(STAFF_IPC.list),login:input=>ipcRenderer.invoke(STAFF_IPC.login,input),logout:()=>ipcRenderer.invoke(STAFF_IPC.logout)};
 if(!offline&&!FOX_RELEASE&&process.argv.includes('--fox-governance-qa'))api.governance={list:()=>ipcRenderer.invoke(GOVERNANCE_IPC.list),change:input=>ipcRenderer.invoke(GOVERNANCE_IPC.change,input),audit:()=>ipcRenderer.invoke(GOVERNANCE_IPC.audit)};
 if(offline||!FOX_RELEASE&&process.argv.includes('--fox-governance-qa'))api.products.create=input=>ipcRenderer.invoke('fox:products:create',input);

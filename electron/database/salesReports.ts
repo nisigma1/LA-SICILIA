@@ -5,6 +5,10 @@ import {expenseTotals} from './financeQueries';
 import {databaseProfile} from './positions';
 import {shiftIds} from '../security/laShifts';
 
+export const salesReportStartKey = 'la_sales_report_start_v1';
+export const afterSalesReportStart = `COALESCE(o.sale_number, 0) > COALESCE(
+  (SELECT CAST(value AS INTEGER) FROM settings WHERE key='${salesReportStartKey}'), -1)`;
+
 export function reportBounds(period: ReportPeriod, now = new Date()): { start: string; end: string } {
   const start = new Date(now); start.setHours(0,0,0,0);
   if (period === '7_DAYS') start.setDate(start.getDate()-6);
@@ -43,7 +47,7 @@ export function readSalesReportInBounds(db:Database.Database,period:ReportPeriod
       COALESCE(SUM(CASE WHEN p.payment_method='CARD' THEN i.quantity*i.unit_price_cents ELSE 0 END),0) AS card,
       COALESCE(SUM(CASE WHEN p.payment_method IS NULL THEN i.quantity*i.unit_price_cents ELSE 0 END),0) AS unknownPayment
       FROM ${orderSource} JOIN order_items i ON i.order_id=o.id LEFT JOIN order_payments p ON p.order_id=o.id
-      WHERE o.status='CLOSED' AND o.closed_at>=? AND o.closed_at<? ${filter}`).get(...args) as { orders: number; sales: number; cost: number; unknownCost: number; missingCostUnits: number; salesWithoutCost: number; quantity: number; cash: number; card: number; unknownPayment: number };
+      WHERE o.status='CLOSED' AND o.closed_at>=? AND o.closed_at<? AND ${afterSalesReportStart} ${filter}`).get(...args) as { orders: number; sales: number; cost: number; unknownCost: number; missingCostUnits: number; salesWithoutCost: number; quantity: number; cash: number; card: number; unknownPayment: number };
     // Expense dates are local YYYY-MM-DD, while completion timestamps are UTC ISO.
     const localDate = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
     const expenseStart = bounds.start === '' ? '' : localDate(bounds.start);
@@ -59,7 +63,7 @@ export function readSalesReportInBounds(db:Database.Database,period:ReportPeriod
     // their lines. The previous plan grouped every historical sale first.
     const recentSales = db.prepare(`WITH recent AS (
       SELECT id,table_id,sale_number,closed_at FROM orders o
-      WHERE status='CLOSED' AND closed_at>=? AND closed_at<? ${filter}
+      WHERE status='CLOSED' AND closed_at>=? AND closed_at<? AND ${afterSalesReportStart} ${filter}
         AND EXISTS(SELECT 1 FROM order_items i WHERE i.order_id=o.id)
       ORDER BY closed_at DESC,id DESC LIMIT 50
     ) SELECT o.id,o.sale_number AS saleNumber,t.code AS tableCode${dynamic?',o.position_label_snapshot AS tableLabelSnapshot':''},o.closed_at AS completedAt,p.payment_method AS paymentMethod,

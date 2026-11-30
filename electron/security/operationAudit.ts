@@ -1,4 +1,6 @@
 import type Database from 'better-sqlite3';
+import {IPC} from '../../src/types/api';
+import {salesReportStartKey} from '../database/salesReports';
 import {productArchivePrefix} from '../database/repositories';
 /** Main-created numeric projections only; never serialize an IPC payload. */
 export function operationProjection(db:Database.Database,channel:string,args:readonly unknown[]):object {
@@ -15,6 +17,9 @@ export function operationProjection(db:Database.Database,channel:string,args:rea
   layoutRevision:(db.prepare("SELECT value FROM settings WHERE key='fox_layout_revision_v1'").get() as {value:string}|undefined)?.value??'0',
   queuedReceiptJobs:(db.prepare("SELECT count(*) n FROM receipt_print_jobs WHERE status IN ('PENDING','SUBMITTING')").get() as {n:number}).n,
   receiptAutoPrint:(db.prepare("SELECT value FROM settings WHERE key='receipt_auto_print'").get() as {value:string}|undefined)?.value==='true',
+  ...(channel===IPC.restartSalesReports?{
+    salesReportStart:(db.prepare('SELECT value FROM settings WHERE key=?').get(salesReportStartKey) as {value:string}|undefined)?.value??null,
+  }:{}),
   ...(draftTable?{order:openOrder??null}:{}),
   ...(channel==='fox:products:import-menu'?{products:(db.prepare('SELECT count(*) n FROM products').get() as {n:number}).n}:{}),
   ...(product?{product}:{}),

@@ -1,4 +1,4 @@
-import { readSalesReport } from './salesReports';
+import { readSalesReport, salesReportStartKey } from './salesReports';
 import type Database from 'better-sqlite3';
 import type { TableSummary, CatalogProduct, ReportSummary, Settings } from '../../src/domain/types';
 import {databaseProfile,createPositionReader} from './positions';
@@ -11,6 +11,11 @@ export function createRepositories(db: Database.Database) {
     profile,
     getTable(id:string):TableSummary|undefined {return dynamic?dynamic.get(id):repositories.listTables().find(t=>t.id===id);},
     getSalesReport: (period: unknown) => readSalesReport(db, period),
+    restartSalesReports(): void {
+      db.prepare(`INSERT INTO settings(key,value)
+        SELECT ?, CAST(COALESCE(MAX(sale_number), 0) AS TEXT) FROM orders WHERE status='CLOSED'
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run(salesReportStartKey);
+    },
     listTables(): TableSummary[] {
       if(dynamic)return dynamic.list();
       const rows = db.prepare(`SELECT t.id,t.code,t.area,t.status,t.enabled,t.sort_order AS sortOrder,

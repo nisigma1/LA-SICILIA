@@ -87,6 +87,7 @@ export function resetTestSales(filename, expected, backupDirectory) {
     for (const trigger of triggers) db.exec(`DROP TRIGGER "${trigger.name.replaceAll('"', '""')}"`);
     for (const [table, filter] of changes) db.exec(`DELETE FROM ${table} WHERE ${filter}`);
     for (const trigger of triggers) db.exec(trigger.sql);
+    db.prepare("DELETE FROM settings WHERE key='la_sales_report_start_v1'").run();
     assert.deepEqual(schema(db), savedSchema);
     assert.equal(stock(db), savedStock, 'Produktet ose gjendja e stokut ndryshuan.');
     checkIntegrity(db);

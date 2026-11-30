@@ -49,6 +49,7 @@ export function registerIpc(window: BrowserWindow, repositories: ReturnType<type
    if(channel.startsWith('fox:receipts:')){try{return Promise.resolve(execute());}catch(error){return Promise.reject(error);}}
    return execute();
   });
+  if(offlineEdition)handle(IPC.restartSalesReports,()=>repositories.restartSalesReports());
   if(layout)for(const [channel,count,action] of [[LAYOUT_IPC.read,0,()=>layout.snapshot()],[LAYOUT_IPC.publish,1,(input:unknown)=>layout.publish(input)]] as const)handle(channel,(event,...args:unknown[])=>{
     if(event.sender!==window.webContents||event.senderFrame!==window.webContents.mainFrame||args.length!==count)throw Error('Unauthorized FOX request');
     return action(args[0]);

@@ -33,6 +33,26 @@ export function App({ staff }: { staff?: StaffSession } = {}) {
   const canOnboard = Boolean(window.fox.laOffline !== true && window.fox.onboarding && canAdmin);
   const canManageStaff = Boolean(window.fox.governance && staff && has('staff.read'));
   const [section, setSection] = useState<Section>(canOnboard ? 'onboarding' : 'tables');
+  const [reportVersion, setReportVersion] = useState(0);
+  const [reportResetPending, setReportResetPending] = useState(false);
+  const [reportResetMessage, setReportResetMessage] = useState('');
+  const restartSales = window.fox.reports?.restartSales;
+  async function restartReports() {
+    if (!restartSales || reportResetPending ||
+        !window.confirm('T’i nisësh raportet e shitjeve nga zero? Shitjet dhe kuponët e mëparshëm ruhen në databazë.')) return;
+    setReportResetPending(true);
+    setReportResetMessage('');
+    try {
+      await restartSales();
+      setReportVersion(version => version + 1);
+      setSection('reports');
+      setReportResetMessage('Raportet e shitjeve nisën nga zero.');
+    } catch {
+      setReportResetMessage('Raportet nuk u zeruan. Provo përsëri.');
+    } finally {
+      setReportResetPending(false);
+    }
+  }
   const [now, setNow] = useState(new Date());
   const [date, time] = formatLocalDateTime(now).split(' ');
   useEffect(() => {
@@ -71,6 +91,8 @@ export function App({ staff }: { staff?: StaffSession } = {}) {
           <div className="la-admin-actions" onClick={event=>event.currentTarget.parentElement?.removeAttribute('open')}>
             {canOnboard && <Button onClick={()=>setSection('onboarding')}>Konfigurimi fillestar</Button>}
             <Button onClick={()=>setSection('settings')}>Cilësimet e lokalit</Button>
+            {restartSales && has('settings.manage') && has('reports.financial.read') &&
+              <Button disabled={reportResetPending} onClick={restartReports}>Nis nga zero raportet</Button>}
             {canManageStaff && <Button onClick={()=>setSection('staff')}>Punonjësit</Button>}
           </div>
         </details>}
@@ -78,13 +100,14 @@ export function App({ staff }: { staff?: StaffSession } = {}) {
       </div>
       {(!laSicilia || window.fox.laReceiptPrinting) && has('receipt.queue') && <PrintNotices/>}
       <main className="content">
+        {reportResetMessage && <p role="status">{reportResetMessage}</p>}
         {section==='onboarding' && canOnboard
           ? <Onboarding onDismiss={()=>setSection('tables')} onCompleted={()=>setSection('tables')} onOpen={onOpen}/>
           : section==='staff' && canManageStaff
             ? <StaffManagement actor={staff!} laOffline={window.fox.laOffline===true}/>
             : section==='printer' && canManagePrinter
               ? <div data-page="printer"><PageHeader title="Printeri" helper="Printimin e zgjedh për çdo pagesë."/><div className="settings-grid"><ReceiptSettingsPanel manualPrintOnly/></div></div>
-              : <Page laSicilia={Boolean(laSicilia)} permissions={staff?.permissions}/>}
+              : <Page key={section === 'reports' ? reportVersion : undefined} laSicilia={Boolean(laSicilia)} permissions={staff?.permissions}/>}
       </main>
     </div>
   </div></OrderDraftProvider>;

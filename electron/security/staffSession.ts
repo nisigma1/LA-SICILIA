@@ -183,7 +183,7 @@ export function openQaStaff(context:LocalOperationalContext,options:{idleMs?:num
  },execute<T>(channel:string,args:readonly unknown[],operation:()=>T):T{
   check();const actor=localActor??session!,captured=generation;
   if(channel!=='fox:categories:upgrade'&&isCatalogMaintenance(context))throw Error('FOX_DATA_MAINTENANCE');
-  const mutations=['fox:layout:publish','fox:orders:add-product','fox:orders:increment-item','fox:orders:decrement-item','fox:orders:remove-item','fox:orders:submit-draft','fox:orders:complete','fox:products:update','fox:inventory:add-supply','fox:settings:business-name','fox:finance:expense','fox:finance:loss','fox:finance:cash-close','fox:finance:cash-movement','fox:reservations:reserve','fox:reservations:arrive','fox:reservations:cancel','fox:onboarding:complete'];
+  const mutations=['fox:layout:publish','fox:orders:add-product','fox:orders:increment-item','fox:orders:decrement-item','fox:orders:remove-item','fox:orders:submit-draft','fox:orders:complete','fox:products:update','fox:inventory:add-supply','fox:settings:business-name','fox:reports:restart-sales','fox:finance:expense','fox:finance:loss','fox:finance:cash-close','fox:finance:cash-movement','fox:reservations:reserve','fox:reservations:arrive','fox:reservations:cancel','fox:onboarding:complete'];
   if(channel!=='fox:products:create'&&channel!=='fox:products:import-menu'&&channel!=='fox:categories:change'&&!mutations.includes(channel)){
    const external=['fox:data:backup',DATA_IPC.backupPortable,'fox:data:restore','fox:receipts:save-settings','fox:receipts:test','fox:receipts:copy','fox:receipts:retry',...(governanceProfile?['fox:data:copy-diagnostics']:[])];
    if(!external.includes(channel))return operation();

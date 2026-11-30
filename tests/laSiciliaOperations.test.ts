@@ -69,6 +69,16 @@ it('imports a confirmed catalog atomically and submits each draft once, with sta
     expect(accepted(orders.submitDraft(request)).order).toBeNull();
     expect(repo.getSummary().salesCents).toBe(1700);
     expect(repo.listProducts().find(p=>p.id===first!.id)?.stockQuantity).toBe(8.5);
+    repo.restartSalesReports();
+    expect(repo.getSummary()).toMatchObject({salesCents:0,completedOrders:0,productsSold:0});
+    expect(repo.getSalesReport('ALL')).toMatchObject({cashCents:0,recentSales:[]});
+    expect(db.prepare("SELECT COUNT(*) AS count FROM orders WHERE status='CLOSED'").get()).toEqual({count:1});
+
+    const nextOrder=accepted(orders.submitDraft({...request,requestId:randomUUID()})).order!;
+    expect(accepted(checkout.completeOrder({orderId:nextOrder.id,expectedRevision:nextOrder.revision})))
+      .toMatchObject({paymentMethod:'CASH',totalCents:1700});
+    expect(repo.getSummary()).toMatchObject({salesCents:1700,completedOrders:1});
+    expect(repo.getSalesReport('ALL').recentSales.map(sale=>sale.id)).toEqual([nextOrder.id]);
     expect(db.pragma('foreign_key_check')).toEqual([]);
   }finally{db.close();}
 });

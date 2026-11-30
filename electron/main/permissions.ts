@@ -19,6 +19,7 @@ export const IPC_POLICY:Readonly<Record<string,IpcPolicy>>=Object.freeze({
  [IPC.updateProduct]:privileged(1,'catalog.metadata.write','catalog.price.write','catalog.cost.write','stock.policy.write'),
  [IPC.addSupply]:privileged(1,'stock.supply'),
  [IPC.settings]:operator(0,'settings.read'),['fox:settings:business-name']:privileged(1,'settings.manage'),
+ [IPC.restartSalesReports]:privileged(0,'settings.manage','reports.financial.read'),
  [IPC.salesReport]:privileged(1,'reports.financial.read'),[IPC.reports]:privileged(0,'reports.financial.read'),
  [FINANCE_IPC.report]:privileged(1,'reports.financial.read'),[FINANCE_IPC.expense]:privileged(1,'expenses.write'),[FINANCE_IPC.history]:privileged(1,'expenses.read'),[FINANCE_IPC.loss]:privileged(1,'stock.loss'),[FINANCE_IPC.preview]:privileged(1,'cash.manage'),[FINANCE_IPC.close]:privileged(1,'cash.manage'),[FINANCE_IPC.movement]:privileged(1,'cash.owner'),
  [RESERVATION_IPC.reserve]:operator(1,'reservations.manage'),[RESERVATION_IPC.arrive]:operator(1,'reservations.manage'),[RESERVATION_IPC.cancel]:operator(1,'reservations.manage'),
