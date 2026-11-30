@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {signingConfiguration} from './signing-config.mjs';
 const builder=JSON.parse(fs.readFileSync('electron-builder.json','utf8'));
 if(builder.appId==='com.malerastudio.lasicilia.pos') {
-  if(process.argv.slice(2).length!==1||!['--qa','--acceptance','--update-release'].includes(process.argv[2])) throw Error('Use --qa, --acceptance or --update-release for LA SICILIA.');
+  if(process.argv.slice(2).length!==1||!['--qa','--acceptance','--update-release','--update-release-feed'].includes(process.argv[2])) throw Error('Use --qa, --acceptance, --update-release or --update-release-feed for LA SICILIA.');
   await import('./package-la-installer-qa.mjs');
   process.exit(0);
 }

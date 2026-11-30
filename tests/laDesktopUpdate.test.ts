@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {createLaDesktopUpdate,verifyWindowsUpdateSigner} from '../electron/main/laDesktopUpdate';
 import {fileHash} from '../electron/database/backups';
-import {laUpdateAppId,readUpdateDescriptor,validateUpdateConfig,type LaUpdateDescriptor} from '../electron/main/laUpdateProtocol';
+import {laUpdateAppId,laUpdateReleaseBase,readUpdateDescriptor,validateUpdateConfig,type LaUpdateDescriptor} from '../electron/main/laUpdateProtocol';
 import {admitOfflineFiles,openOfflineContext,setupOpenOfflineProfile} from '../electron/main/laOfflineProfile';
 import {createRepositories} from '../electron/database/repositories';
 import {createConfigurationService} from '../electron/database/configuration';
@@ -29,10 +29,10 @@ function signed(info:unknown,key=privateKey) {
   const payload=Buffer.from(JSON.stringify(info));
   return JSON.stringify({payload:payload.toString('base64'),signature:sign(null,payload,key).toString('base64')});
 }
-function transport(descriptor:string, binary=installer) {
+function transport(descriptor:string, binary=installer, feed=config.feed) {
   return vi.fn<typeof fetch>(async url=>{
     const address=String(url);
-    const response=new Response(address===config.feed?descriptor:new Uint8Array(binary));
+    const response=new Response(address===feed?descriptor:new Uint8Array(binary));
     Object.defineProperty(response,'url',{value:address});
     return response;
   });
@@ -45,8 +45,11 @@ function fixture() {
   return {folder,root,cache:path.join(folder,'updates-v1'),close:()=>fs.rmSync(folder,{recursive:true,force:true})};
 }
 
-it('stages a signed update and verifies a complete backup before asking Windows to install',async()=>{
+it.each(['Windows publisher and release signature','release signature'] as const)('stages an update trusted by %s and takes a complete backup before installing',async trust=>{
   const qa=fixture();
+  const releaseOnly=trust === 'release signature';
+  const runtimeConfig=releaseOnly ? {...config,signer:null,feed:`${laUpdateReleaseBase}/latest/download/la-sicilia-update.json`} : config;
+  const release=releaseOnly ? {...candidate,url:`${laUpdateReleaseBase}/download/la-update-2/LA-SICILIA-MALERA-POS-Setup-0.7.2-rc.5-x64.exe`} : candidate;
   try{
     const ctx=openOfflineContext(admitOfflineFiles(qa.root,protector));
     let saleId:string,productId:string;
@@ -61,15 +64,19 @@ it('stages a signed update and verifies a complete backup before asking Windows 
       const order=accepted(orders.addProduct({tableId,productId})).order!;
       saleId=accepted(createCheckoutService(db,orders,{internalOnly:true}).completeOrder({orderId:order.id})).orderId;
     }finally{ctx.close();}
-    const updater=createLaDesktopUpdate(config,qa.root,protector);
-    const fetchUpdate=transport(signed(candidate));
+    const updater=createLaDesktopUpdate(runtimeConfig,qa.root,protector);
+    if(releaseOnly){
+      await expect(updater.check(transport(signed(release,generateKeyPairSync('ed25519').privateKey),installer,runtimeConfig.feed))).rejects.toThrow('signature failed');
+      expect(()=>readUpdateDescriptor(Buffer.from(signed({...release,url:release.url.replace('/LA-SICILIA/','/DUO-BAR/')})),runtimeConfig)).toThrow('release channel');
+    }
+    const fetchUpdate=transport(signed(release),installer,runtimeConfig.feed);
     await updater.check(fetchUpdate);
     expect(fetchUpdate).toHaveBeenCalledTimes(2);
     expect(fs.existsSync(path.join(qa.cache,'attempt.json'))).toBe(false);
     const verifySigner=vi.fn();
     const launch=vi.fn(async ()=>2147483647);
     expect(await updater.apply(verifySigner,launch)).toBe('installing');
-    expect(verifySigner).toHaveBeenCalledOnce();
+    expect(verifySigner).toHaveBeenCalledTimes(releaseOnly ? 0 : 1);
     expect(launch).toHaveBeenCalledOnce();
     const backups=path.join(qa.cache,'backups');
     const copy=path.join(backups,fs.readdirSync(backups)[0]!);
@@ -84,7 +91,7 @@ it('stages a signed update and verifies a complete backup before asking Windows 
       expect(restored.database.prepare('SELECT payload_hash FROM receipt_documents WHERE sale_id=?').get(saleId)).toMatchObject({payload_hash:expect.stringMatching(/^[a-f0-9]{64}$/)});
       expect(createRepositories(restored.database).listProducts().find(p=>p.id===productId)?.stockQuantity).toBe(9);
     }finally{restored.close();}
-    const installedConfig={...config,sequence:2};
+    const installedConfig={...runtimeConfig,sequence:2};
     await expect(createLaDesktopUpdate(installedConfig,qa.root,protector,{sourceCommit:'3'.repeat(40),sourceSha256:candidate.sourceSha256}).apply(verifySigner,launch)).rejects.toThrow('staged release');
     expect(await createLaDesktopUpdate(installedConfig,qa.root,protector,{sourceCommit:candidate.commit,sourceSha256:candidate.sourceSha256}).apply(verifySigner,launch)).toBe('continue');
     expect(launch).toHaveBeenCalledOnce();

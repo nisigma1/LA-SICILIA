@@ -8,16 +8,17 @@ import {laUpdateAppId,laUpdateSchema,readUpdateDescriptor,validateUpdateConfig} 
 const directory=fs.realpathSync.native(process.argv[2]);
 const repo=process.env.GITHUB_REPOSITORY;
 assert.equal(repo,'nisigma1/LA-SICILIA','Use the LA SICILIA release channel');
-const config=validateUpdateConfig({feed:process.env.LA_UPDATE_FEED_URL,publicKey:process.env.LA_UPDATE_PUBLIC_KEY,
-  signer:process.env.FOX_SIGNER_SUBJECT,sequence:Number(process.env.LA_UPDATE_SEQUENCE)});
-assert.equal(config.feed,`https://github.com/${repo}/releases/latest/download/la-sicilia-update.json`);
 const manifest=JSON.parse(fs.readFileSync(path.join(directory,'la-installer-acceptance.json'),'utf8'));
+const feedSigning=process.argv.includes('--feed-signing');
+const config=validateUpdateConfig({feed:process.env.LA_UPDATE_FEED_URL,publicKey:process.env.LA_UPDATE_PUBLIC_KEY,
+  signer:feedSigning ? null : process.env.FOX_SIGNER_SUBJECT,sequence:Number(process.env.LA_UPDATE_SEQUENCE)});
+assert.equal(config.feed,`https://github.com/${repo}/releases/latest/download/la-sicilia-update.json`);
 const evidence=JSON.parse(fs.readFileSync(path.join(directory,'installed-qa-evidence.json'),'utf8'));
 const head=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 assert.equal(manifest.provenance.head,head);
 assert.equal(manifest.edition,'la-sicilia-offline-acceptance');
-assert.equal(manifest.signing,'SIGNED');
-assert.equal(manifest.authenticode,'Valid');
+assert.equal(manifest.signing,feedSigning?'UNSIGNED':'SIGNED');
+assert.equal(manifest.authenticode,feedSigning?'NotSigned':'Valid');
 assert.equal(manifest.updateSequence,config.sequence);
 assert.equal(evidence.passed,true);
 assert.equal(evidence.installer.sha256,manifest.sha256);

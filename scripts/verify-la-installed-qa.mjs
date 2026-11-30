@@ -404,6 +404,10 @@ try {
     process.exit(0);
   }
   await installedRenderer(attach => verifySale(attach, true));
+  if (manifest?.updateSequence) {
+    assert.ok(fs.statSync(path.join(profileRoot,'updates-v1')).isDirectory(), 'Installed updater did not start');
+    record('The installed POS initialized its automatic update directory');
+  }
   record('The isolated app requires a shift PIN and opens the floor after login');
   record('Synthetic POROSIT and CASH checkout produced one sale, stock movement and internal receipt; duplicate checkout was denied and no print job was queued');
   record(`The ${confirmedMenu.items.length} menu items start active without stock tracking. local backup is supported`);

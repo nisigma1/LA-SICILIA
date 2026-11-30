@@ -2,13 +2,14 @@ import {createPublicKey, verify} from 'node:crypto';
 
 export const laUpdateAppId = 'com.malerastudio.lasicilia.pos';
 export const laUpdateSchema = 11;
+export const laUpdateReleaseBase = 'https://github.com/nisigma1/LA-SICILIA/releases';
 export const maxUpdateBytes = 300 * 1024 * 1024;
 export const maxDescriptorBytes = 16 * 1024;
 
 export interface LaUpdateConfig {
   feed: string;
   publicKey: string;
-  signer: string;
+  signer: string | null;
   sequence: number;
 }
 
@@ -35,7 +36,8 @@ function httpsUrl(value: unknown): URL {
 export function validateUpdateConfig(config: LaUpdateConfig): LaUpdateConfig {
   httpsUrl(config.feed);
   if (!Number.isSafeInteger(config.sequence) || config.sequence < 1 ||
-      typeof config.signer !== 'string' || !config.signer.trim() || config.signer.length > 512 ||
+      (config.signer !== null && (typeof config.signer !== 'string' || !config.signer.trim() || config.signer.length > 512)) ||
+      (config.signer === null && config.feed !== `${laUpdateReleaseBase}/latest/download/la-sicilia-update.json`) ||
       typeof config.publicKey !== 'string' || config.publicKey.length > 1024 ||
       !/^-----BEGIN PUBLIC KEY-----\r?\n[A-Za-z0-9+/=\r\n]+-----END PUBLIC KEY-----\r?\n?$/.test(config.publicKey) ||
       createPublicKey(config.publicKey).asymmetricKeyType !== 'ed25519') throw Error('Invalid LA SICILIA update configuration');
@@ -62,5 +64,7 @@ export function readUpdateDescriptor(raw: Buffer, config: LaUpdateConfig): LaUpd
   const asset = httpsUrl(info.url);
   if (asset.origin !== httpsUrl(config.feed).origin ||
       !asset.pathname.endsWith(`/LA-SICILIA-MALERA-POS-Setup-${info.version}-x64.exe`)) throw Error('Unexpected LA SICILIA installer URL');
+  if (config.signer === null && asset.href !== `${laUpdateReleaseBase}/download/la-update-${info.sequence}/LA-SICILIA-MALERA-POS-Setup-${info.version}-x64.exe`)
+    throw Error('Unexpected LA SICILIA release channel');
   return info;
 }

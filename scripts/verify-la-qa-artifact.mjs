@@ -21,17 +21,18 @@ export function verifyLaQaArtifact(staging, output, installerGuid, version, prov
   const native = 'node_modules/better-sqlite3/prebuilds/win32-x64.node';
   const builtNativeSha256=hash(path.join(staging,native));
   const nativeSha256=hash(path.join(output,'win-unpacked/resources/app.asar.unpacked',native));
-  if(!update) assert.equal(builtNativeSha256,nativeSha256);
+  const windowsSigned = Boolean(update && update.signer !== null);
+  if (!windowsSigned) assert.equal(builtNativeSha256,nativeSha256);
   const signatures = JSON.parse(fs.readFileSync(path.join(output, 'signature-verification.json'), 'utf8').replace(/^\uFEFF/, ''));
   const signature = signatures.find(entry => entry.file === artifact);
-  assert.equal(signature?.status, update?'Valid':'NotSigned', 'Unexpected installer signature status');
+  assert.equal(signature?.status, windowsSigned?'Valid':'NotSigned', 'Unexpected installer signature status');
   const installerSha256 = hash(path.join(output, artifact));
   fs.writeFileSync(path.join(output, artifact + '.sha256'), `${installerSha256}  ${artifact}\n`);
   fs.writeFileSync(path.join(output, acceptance ? 'la-installer-acceptance.json' : 'la-installer-qa.json'), JSON.stringify({
     edition: acceptance ? 'la-sicilia-offline-acceptance' : 'la-sicilia-offline-installer-qa', artifact, installerGuid, version, sha256: installerSha256,
     packageType: 'NSIS per-user x64', authenticode: signature.status, provenance,
-    nativeSha256, archiveEntries: archiveFiles.length, signing: update?'SIGNED':'UNSIGNED',
+    nativeSha256, archiveEntries: archiveFiles.length, signing: windowsSigned?'SIGNED':'UNSIGNED',
     ...(update ? {updateSequence:update.sequence,builtNativeSha256} : {}),
   }, null, 2));
-  console.log(`${update?'Signed':'Unsigned'} Windows installer: ${output}`);
+  console.log(`${windowsSigned?'Signed':'Unsigned'} Windows installer: ${output}`);
 }

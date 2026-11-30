@@ -10,11 +10,13 @@ import { validateUpdateConfig } from '../electron/main/laUpdateProtocol.ts';
 
 // Build in a fresh source snapshot. The active
 // presentation can keep its existing native DLL loaded throughout the build.
-const releaseUpdate = process.argv.includes('--update-release');
+const windowsSigning = process.argv.includes('--update-release');
+const feedSigning = process.argv.includes('--update-release-feed');
+const releaseUpdate = windowsSigning || feedSigning;
 const acceptance = releaseUpdate || process.argv.includes('--acceptance');
-const signing = signingConfiguration(process.env, !releaseUpdate);
+const signing = signingConfiguration(process.env, !windowsSigning);
 const update = releaseUpdate ? validateUpdateConfig({feed:process.env.LA_UPDATE_FEED_URL, publicKey:process.env.LA_UPDATE_PUBLIC_KEY,
-  signer:process.env.FOX_SIGNER_SUBJECT, sequence:Number(process.env.LA_UPDATE_SEQUENCE)}) : null;
+  signer:feedSigning ? null : process.env.FOX_SIGNER_SUBJECT, sequence:Number(process.env.LA_UPDATE_SEQUENCE)}) : null;
 const npm = process.env.npm_execpath;
 assert.ok(npm && process.platform === 'win32' && process.arch === 'x64', 'Use npm run package:win -- --qa on Windows x64');
 const workspace = fs.realpathSync.native('.');
@@ -97,7 +99,7 @@ config.directories.output = output;
 config.npmRebuild = false; // The patched native binary is rebuilt explicitly below.
 config.forceCodeSigning = signing.forceCodeSigning;
 Object.assign(config.win, {
-  ...signing.win, signAndEditExecutable: releaseUpdate,
+  ...signing.win, signAndEditExecutable: windowsSigning,
   executableName: name,
   ...(!acceptance ? { artifactName: 'LA-SICILIA-MALERA-POS-QA-Setup-${version}-${arch}.exe' } : {}),
 });
@@ -109,22 +111,22 @@ fs.mkdirSync(path.join(staging, 'work'));
 const sourceState=git('status', '--porcelain');
 assert.ok(!releaseUpdate || sourceState === '', 'Signed LA SICILIA updates require clean committed source');
 const updateStamp = update ? {updateSequence:update.sequence,sourceCommit:provenance.head} : {};
-fs.writeFileSync(path.join(staging, 'work/fox-release.json'), JSON.stringify({ version, channel: acceptance ? 'ACCEPTANCE' : 'QA', signing: releaseUpdate?'SIGNED':'UNSIGNED', edition: acceptance ? 'la-sicilia-offline-acceptance' : 'la-sicilia-offline-installer-qa', sourceState: sourceState === '' ? 'CLEAN' : 'DIRTY', sourceSha256: provenance.sourceSha256,...updateStamp }));
+fs.writeFileSync(path.join(staging, 'work/fox-release.json'), JSON.stringify({ version, channel: acceptance ? 'ACCEPTANCE' : 'QA', signing: windowsSigning?'SIGNED':'UNSIGNED', edition: acceptance ? 'la-sicilia-offline-acceptance' : 'la-sicilia-offline-installer-qa', sourceState: sourceState === '' ? 'CLEAN' : 'DIRTY', sourceSha256: provenance.sourceSha256,...updateStamp }));
 run(process.execPath, [npm, 'ci', '--ignore-scripts', '--prefer-offline', '--no-audit', '--no-fund']);
 run(process.execPath, ['node_modules/electron/install.js']);
 run(process.execPath, ['scripts/rebuild-native.mjs']);
 run(process.execPath, [npm, 'run', 'typecheck']);
 run(process.execPath, ['node_modules/vite/bin/vite.js', 'build']);
 const bundleEnv = update ? {...env,LA_UPDATE_FEED_URL:update.feed,LA_UPDATE_PUBLIC_KEY:update.publicKey,
-  FOX_SIGNER_SUBJECT:update.signer,LA_UPDATE_SEQUENCE:String(update.sequence)} : env;
+  FOX_SIGNER_SUBJECT:update.signer ?? '',LA_UPDATE_SEQUENCE:String(update.sequence)} : env;
 run(process.execPath, ['scripts/build-electron.mjs', '--release', '--la-offline', ...(acceptance ? [] : ['--la-installer-qa']),
-  ...(releaseUpdate ? ['--la-update-release'] : [])],bundleEnv);
+  ...(releaseUpdate ? [feedSigning ? '--la-update-feed' : '--la-update-release'] : [])],bundleEnv);
 const signerEnv={...env};
-if(releaseUpdate) for(const [key,value] of Object.entries(process.env))
+if(windowsSigning) for(const [key,value] of Object.entries(process.env))
   if(/^(?:(?:WIN_)?CSC_(?:LINK|KEY_PASSWORD)$|AZURE_)/i.test(key)) signerEnv[key]=value;
 run(process.execPath, ['scripts/build-la-nsis-qa.cjs', '--config', 'electron-builder.json', '--win', 'nsis', '--x64', '--publish', 'never'],signerEnv);
 const signatureArgs=['-NoProfile', '-File', 'scripts/verify-signatures.ps1', '-Root', output];
-if(update) signatureArgs.push('-RequireSigned','-EmbeddedUninstaller',path.join(staging,'work','Uninstall LA SICILIA MALERA POS.exe'));
-run('powershell.exe', signatureArgs, update ? {...env,FOX_SIGNER_SUBJECT:update.signer} : env);
+if(windowsSigning) signatureArgs.push('-RequireSigned','-EmbeddedUninstaller',path.join(staging,'work','Uninstall LA SICILIA MALERA POS.exe'));
+run('powershell.exe', signatureArgs, windowsSigning ? {...env,FOX_SIGNER_SUBJECT:update.signer} : env);
 run(process.execPath, [npm, 'run', 'release:sbom', '--', output]);
 verifyLaQaArtifact(staging, output, installerGuid, version, provenance, acceptance, update);

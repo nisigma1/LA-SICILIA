@@ -161,7 +161,7 @@ export function createLaDesktopUpdate(rawConfig: LaUpdateConfig, offlineRoot: st
     }
     const file = assetPath(cache, info);
     await verifyInstaller(file, info);
-    verifySigner(file, config.signer);
+    if (config.signer !== null) verifySigner(file, config.signer);
     const backups = managedDirectory(path.join(cache, 'backups'));
     const target = fs.mkdtempSync(path.join(backups,`before-${info.sequence}-`));
     await copyLaProfileForUpdate(offlineRoot,target,protector);

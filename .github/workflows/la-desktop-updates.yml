@@ -26,6 +26,7 @@ jobs:
     env:
       LA_UPDATE_PUBLIC_KEY: ${{ vars.LA_UPDATE_PUBLIC_KEY }}
       LA_UPDATE_SEQUENCE: ${{ github.run_number }}
+      LA_UPDATE_PACKAGE: ${{ vars.FOX_SIGNING_PROVIDER != '' && '--update-release' || '--update-release-feed' }}
       FOX_SIGNER_SUBJECT: ${{ vars.FOX_SIGNER_SUBJECT }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,8 +42,9 @@ jobs:
           "LA_UPDATE_FEED_URL=https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/la-sicilia-update.json" >> $env:GITHUB_ENV
       - run: npm ci
       - run: npm run ci:la
-      - name: Build the signed updater-enabled installer
-        run: npm run package:win -- --update-release
+      - name: Build the installer with automatic updates
+        shell: pwsh
+        run: npm run package:win -- $env:LA_UPDATE_PACKAGE
         env:
           FOX_SIGNING_PROVIDER: ${{ vars.FOX_SIGNING_PROVIDER }}
           FOX_SIGNING_TIMESTAMP: ${{ vars.FOX_SIGNING_TIMESTAMP }}
@@ -59,20 +61,26 @@ jobs:
         shell: pwsh
         run: |
           $files = @(Get-ChildItem release/la-installer-acceptance-* -Filter la-installer-acceptance.json)
-          if ($files.Count -ne 1) { throw 'Expected one signed package manifest' }
+          if ($files.Count -ne 1) { throw 'Expected one update package manifest' }
           $manifest=$files[0]
           node scripts/verify-la-installed-qa.mjs $manifest.DirectoryName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "directory=$($manifest.DirectoryName)" >> $env:GITHUB_OUTPUT
       - name: Sign the verified update description
-        run: node scripts/prepare-la-desktop-update.mjs "${{ steps.package.outputs.directory }}"
+        shell: pwsh
         env:
           LA_UPDATE_PRIVATE_KEY: ${{ secrets.LA_UPDATE_PRIVATE_KEY }}
-      - name: Save verified installer in private build artifacts
+          PACKAGE_DIR: ${{ steps.package.outputs.directory }}
+        run: |
+          $arguments = @('scripts/prepare-la-desktop-update.mjs', $env:PACKAGE_DIR)
+          if ($env:LA_UPDATE_PACKAGE -eq '--update-release-feed') { $arguments += '--feed-signing' }
+          node @arguments
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Save verified installer in build artifacts
         if: github.event_name == 'workflow_dispatch' && !inputs.publish
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: la-sicilia-signed-desktop
+          name: la-sicilia-desktop-update
           path: |
             ${{ steps.package.outputs.directory }}/*.exe
             ${{ steps.package.outputs.directory }}/*.exe.sha256
@@ -99,7 +107,9 @@ jobs:
           $installer=Join-Path $env:PACKAGE_DIR $manifest.artifact
           $descriptor=Join-Path $env:PACKAGE_DIR 'la-sicilia-update.json'
           $checksum = "$installer.sha256"
-          gh release create $tag --repo $repo --target $env:GITHUB_SHA --draft --title "LA SICILIA $env:LA_UPDATE_SEQUENCE" --notes 'Verified Windows desktop update.' $installer $descriptor $checksum
+          $notes = 'Windows x64. Install once over the existing LA SICILIA POS with the same Windows user. Later releases download in the background and install on the next launch.'
+          if ($manifest.signing -eq 'UNSIGNED') { $notes += ' GitHub Actions signs the update descriptor. The installer has no Windows publisher signature.' }
+          gh release create $tag --repo $repo --target $env:GITHUB_SHA --draft --title "LA SICILIA $env:LA_UPDATE_SEQUENCE" --notes $notes $installer $descriptor $checksum
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $draft = gh release view $tag --repo $repo --json isDraft,targetCommitish,assets | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or !$draft.isDraft -or $draft.targetCommitish -cne $env:GITHUB_SHA -or @($draft.assets).Count -ne 3) {

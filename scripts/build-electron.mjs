@@ -4,9 +4,10 @@ const release = process.argv.includes('--release');
 const localEdition = process.argv.includes('--la-offline');
 const installerQa = process.argv.includes('--la-installer-qa');
 const receiptPrinting = localEdition && (!installerQa || process.argv.includes('--la-receipt-printing'));
-const update = process.argv.includes('--la-update-release')
+const feedSigning = process.argv.includes('--la-update-feed');
+const update = (feedSigning || process.argv.includes('--la-update-release'))
   ? validateUpdateConfig({feed:process.env.LA_UPDATE_FEED_URL, publicKey:process.env.LA_UPDATE_PUBLIC_KEY,
-      signer:process.env.FOX_SIGNER_SUBJECT, sequence:Number(process.env.LA_UPDATE_SEQUENCE)})
+      signer:feedSigning ? null : process.env.FOX_SIGNER_SUBJECT, sequence:Number(process.env.LA_UPDATE_SEQUENCE)})
   : null;
 if (installerQa && (!release || !localEdition)) throw Error('Offline QA requires the release-mode LA offline bundle');
 if(update && (!release || !localEdition || installerQa)) throw Error('Updates require the packaged LA SICILIA release');

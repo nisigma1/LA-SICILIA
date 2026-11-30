@@ -179,7 +179,8 @@ else app.whenReady().then(async ()=>{
     try {
       initializeLogging(app.getPath('userData'));
       const stamp=JSON.parse(fs.readFileSync(path.join(process.resourcesPath,'fox-release.json'),'utf8'));
-      if(stamp.edition!=='la-sicilia-offline-acceptance'||stamp.signing!=='SIGNED'||stamp.updateSequence!==LA_DESKTOP_UPDATE.sequence||
+      const expectedSigning = LA_DESKTOP_UPDATE.signer === null ? 'UNSIGNED' : 'SIGNED';
+      if(stamp.edition!=='la-sicilia-offline-acceptance'||stamp.signing!==expectedSigning||stamp.updateSequence!==LA_DESKTOP_UPDATE.sequence||
           !/^[a-f0-9]{40}$/.test(stamp.sourceCommit)||!/^[a-f0-9]{64}$/.test(stamp.sourceSha256))throw Error('FOX_LA_UPDATE_INSTALLED_STAMP');
       updater=createLaDesktopUpdate(LA_DESKTOP_UPDATE,offlineDirectory,windowsOfflineProtector(),stamp);
       if (await updater.apply()==='installing') { app.quit(); return; }
