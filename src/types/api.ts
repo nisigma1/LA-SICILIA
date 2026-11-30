@@ -13,6 +13,7 @@ export const SUBMIT_DRAFT_IPC='fox:orders:submit-draft' as const;
 export const POSITION_CONTEXT_IPC='fox:tables:context' as const;
 export interface FoxApi {
   readonly laOffline?:true;
+  readonly laReceiptPrinting?:true;
   onboarding?:import('../domain/onboarding').OnboardingApi;
   categories?:{list():Promise<import('../domain/categories').ManagedCategory[]>;change(input:import('../domain/categories').CategoryChange):Promise<MutationResult<import('../domain/categories').ManagedCategory>>};
   staff?:import('../domain/staff').StaffApi;

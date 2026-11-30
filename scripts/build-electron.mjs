@@ -3,6 +3,7 @@ import {validateUpdateConfig} from '../electron/main/laUpdateProtocol.ts';
 const release = process.argv.includes('--release');
 const localEdition = process.argv.includes('--la-offline');
 const installerQa = process.argv.includes('--la-installer-qa');
+const receiptPrinting = localEdition && (!installerQa || process.argv.includes('--la-receipt-printing'));
 const update = process.argv.includes('--la-update-release')
   ? validateUpdateConfig({feed:process.env.LA_UPDATE_FEED_URL, publicKey:process.env.LA_UPDATE_PUBLIC_KEY,
       signer:process.env.FOX_SIGNER_SUBJECT, sequence:Number(process.env.LA_UPDATE_SEQUENCE)})
@@ -14,6 +15,6 @@ await build({
   outdir: 'dist-electron', outExtension: { '.js': '.cjs' },
   bundle: true, platform: 'node', format: 'cjs', target: 'node22',
   external: ['electron', 'better-sqlite3'], sourcemap: !release,
-  define: { FOX_RELEASE: String(release), LA_OFFLINE_EDITION: String(localEdition), LA_INSTALLER_QA: String(installerQa), LA_DESKTOP_UPDATE: JSON.stringify(update) },
+  define: { FOX_RELEASE: String(release), LA_OFFLINE_EDITION: String(localEdition), LA_INSTALLER_QA: String(installerQa), LA_RECEIPT_PRINTING: String(receiptPrinting), LA_DESKTOP_UPDATE: JSON.stringify(update) },
   minifySyntax: release,
 });

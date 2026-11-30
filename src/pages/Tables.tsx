@@ -145,11 +145,11 @@ export function Tables({laSicilia=false,permissions}:{laSicilia?:boolean;permiss
     }
   }
   function cancelCheckout() { checkoutLock.current = false; setCheckout(undefined); }
-  async function confirmCheckout(): Promise<string | null> {
+  async function confirmCheckout(printReceipt: boolean): Promise<string | null> {
     if (!checkout) return 'Porosia nuk është e disponueshme.';
     const captured = checkout;
     try {
-      const result = await window.fox.orders.completeOrder({ orderId: captured.order.id, expectedRevision: captured.order.revision });
+      const result = await window.fox.orders.completeOrder({ orderId: captured.order.id, expectedRevision: captured.order.revision, ...(window.fox.laReceiptPrinting ? {printReceipt} : {}) });
       if (!result.ok) {
         if (['ORDER_CHANGED','ALREADY_COMPLETED','ORDER_NOT_OPEN'].includes(result.code)) {
           cancelCheckout(); select(captured.order.tableId); setMessage(result.message);
@@ -160,7 +160,9 @@ export function Tables({laSicilia=false,permissions}:{laSicilia?:boolean;permiss
       epoch.current++; setView(result.data.workspace);
       setData(tables => tables?.map(t => t.id === result.data.workspace.table.id ? result.data.workspace.table : t));
       setMessage(''); cancelCheckout(); catalog.retry();
-      if(!result.data.receiptWarning)setSuccess('Shitja u regjistrua.');
+      if(result.data.receiptPrintQueued===true)setSuccess('Shitja u regjistrua. Kuponi u vendos në radhën e printimit.');
+      else if(result.data.receiptPrintQueued===false)setSuccess('Shitja u regjistrua. Zgjidh printerin te Cilësimet për të printuar kuponin.');
+      else if(!result.data.receiptWarning)setSuccess('Shitja u regjistrua.');
       else if(laSicilia)setSuccess('Shitja u regjistrua. Kuponi i brendshëm nuk mund të krijohej.');
       else setSuccess('Shitja u regjistrua. Kuponi nuk mund të krijohej. Hap shitjen te Raportet për ta provuar përsëri.');
       return null;
@@ -329,6 +331,6 @@ export function Tables({laSicilia=false,permissions}:{laSicilia?:boolean;permiss
     </aside>}
     </div>
     {reservationDialog && <ReservationDialog tableId={reservationDialog.id} tableCode={reservationDialog.code} onClose={()=>setReservationDialog(undefined)} onSave={saveReservation}/> }
-    {checkout && <CheckoutDialog tableCode={checkout.code} items={checkout.order.items} totalCents={checkout.order.totalCents} onClose={cancelCheckout} onConfirm={confirmCheckout}/>}
+    {checkout && <CheckoutDialog tableCode={checkout.code} items={checkout.order.items} totalCents={checkout.order.totalCents} offerPrint={window.fox.laReceiptPrinting} onClose={cancelCheckout} onConfirm={confirmCheckout}/>}
   </div>;
 }

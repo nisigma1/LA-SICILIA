@@ -60,7 +60,7 @@ export async function provisionQaStaffStore(context:LocalOperationalContext,inpu
   for(const r of records){db.prepare('INSERT INTO staff VALUES (?,?,?,?,?,?,1,1,?,?)').run(r.id,r.name,r.role,1,JSON.stringify(r.permissions),JSON.stringify(r.credential),now,now);event(db,r.id,'QA_PROVISIONED',now);}
  }).immediate();}finally{db.close();}
 }
-export function openQaStaff(context:LocalOperationalContext,options:{idleMs?:number;wall?:()=>number;monotonic?:()=>number;captureProduct?:(channel:string)=>()=>void;localOpenAccess?:boolean;laShiftAccess?:boolean}={}){
+export function openQaStaff(context:LocalOperationalContext,options:{idleMs?:number;wall?:()=>number;monotonic?:()=>number;captureProduct?:(channel:string)=>()=>void;localOpenAccess?:boolean;laShiftAccess?:boolean;laReceiptPrinting?:boolean}={}){
  const localOpenAccess=options.localOpenAccess===true,laShiftAccess=options.laShiftAccess===true;
  if(((localOpenAccess||laShiftAccess)&&!offlineFilesForContext(context))||(localOpenAccess&&laShiftAccess))throw Error('FOX_AUTH_DENIED');
  const file=checkedFile(context);if(!fs.existsSync(file))throw Error('FOX_STAFF_STORE_MISSING');
@@ -228,6 +228,11 @@ export function openQaStaff(context:LocalOperationalContext,options:{idleMs?:num
    context.assertActive();storageCurrent();product?.();const current=read(staffId);
    if(!correct||!r||!current||current.active!==1||current.revision!==r.revision||current.credential_version!==r.credential_version){state='UNAUTHENTICATED';event(db,r?.id??null,'LOGIN_DENIED',Math.floor(logical()));return {ok:false,code:'INVALID'};}
    const caps=permissions(JSON.parse(current.permissions));
+   if(laShiftAccess&&options.laReceiptPrinting&&isShiftId(staffId)){
+    for(const capability of ['printer.manage','receipt.copy','receipt.retry','receipt.queue'] as const){
+     if(!caps.includes(capability))caps.push(capability);
+    }
+   }
    db.transaction(()=>{db.prepare('UPDATE attempts SET failures=0 WHERE id=?').run(staffId);event(db,staffId,'LOGIN',Math.floor(logical()));}).immediate();
    authority.replace({operatorId:staffId,locationId:context.binding!.locationId,permissions:caps,expiresAt:authNow()+8*60*60*1000});
    session={id:staffId,revision:current.revision,credentialVersion:current.credential_version,started:mono(),activity:mono(),name:current.name,permissions:caps};state='AUTHENTICATED';return {ok:true};

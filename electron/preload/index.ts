@@ -7,9 +7,11 @@ import {ONBOARDING_IPC} from '../../src/domain/onboarding';
 import {ACTIVATION_QA_IPC} from '../../src/domain/activationQa';
 declare const FOX_RELEASE:boolean;
 declare const LA_OFFLINE_EDITION:boolean;
+declare const LA_RECEIPT_PRINTING:boolean;
 const offline=typeof LA_OFFLINE_EDITION!=='undefined'&&LA_OFFLINE_EDITION&&process.argv.includes('--la-offline');
 const api: FoxApi = {
   ...(offline?{laOffline:true as const}:{}),
+  ...(offline&&typeof LA_RECEIPT_PRINTING!=='undefined'&&LA_RECEIPT_PRINTING?{laReceiptPrinting:true as const}:{}),
   layout:{read:()=>ipcRenderer.invoke(LAYOUT_IPC.read),publish:input=>ipcRenderer.invoke(LAYOUT_IPC.publish,input)},
   reservations: { reserve: input => ipcRenderer.invoke(RESERVATION_IPC.reserve,input), arrive: input => ipcRenderer.invoke(RESERVATION_IPC.arrive,input), cancel: input => ipcRenderer.invoke(RESERVATION_IPC.cancel,input) },
   finance:{recordCashMovement:input=>ipcRenderer.invoke(FINANCE_IPC.movement,input),report:input=>ipcRenderer.invoke(FINANCE_IPC.report,input),saveExpense:input=>ipcRenderer.invoke(FINANCE_IPC.expense,input),expenseHistory:id=>ipcRenderer.invoke(FINANCE_IPC.history,id),recordLoss:input=>ipcRenderer.invoke(FINANCE_IPC.loss,input),cashPreview:input=>ipcRenderer.invoke(FINANCE_IPC.preview,input),closeCash:input=>ipcRenderer.invoke(FINANCE_IPC.close,input)},

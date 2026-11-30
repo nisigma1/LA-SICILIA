@@ -63,6 +63,8 @@ export function App({ staff }: { staff?: StaffSession } = {}) {
       <div className="topbar">
         {laSicilia && section === 'tables' && <div className="la-tables-title"><h1>Tavolinat</h1><p>Pamje e lokalit dhe menaxhimi i porosive.</p></div>}
         {staff && <div className="staff-operator"><span>{staff.name}</span><button onClick={staff.logout}>Ndërro punonjësin / Dil</button></div>}
+        {laSicilia && window.fox.laReceiptPrinting && has('printer.manage') &&
+          <Button variant="secondary" onClick={()=>setSection('settings')}>Kuponët</Button>}
         {laSicilia && canAdmin && <details className="la-admin">
           <summary>Administrimi</summary>
           <div className="la-admin-actions" onClick={event=>event.currentTarget.parentElement?.removeAttribute('open')}>
@@ -73,7 +75,7 @@ export function App({ staff }: { staff?: StaffSession } = {}) {
         </details>}
         <time dateTime={now.toISOString()}>{date}<strong>{time}</strong></time>
       </div>
-      {!laSicilia && has('receipt.queue') && <PrintNotices/>}
+      {(!laSicilia || window.fox.laReceiptPrinting) && has('receipt.queue') && <PrintNotices/>}
       <main className="content">
         {section==='onboarding' && canOnboard
           ? <Onboarding onDismiss={()=>setSection('tables')} onCompleted={()=>setSection('tables')} onOpen={onOpen}/>

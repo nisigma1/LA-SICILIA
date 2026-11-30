@@ -30,8 +30,11 @@ import type {LaUpdateConfig} from './laUpdateProtocol';
 declare const FOX_RELEASE: boolean;
 declare const LA_OFFLINE_EDITION:boolean;
 declare const LA_INSTALLER_QA:boolean;
+declare const LA_RECEIPT_PRINTING:boolean;
 declare const LA_DESKTOP_UPDATE:LaUpdateConfig|null;
 const offlineEdition=typeof LA_OFFLINE_EDITION!=='undefined'&&LA_OFFLINE_EDITION;
+const laReceiptPrinting=offlineEdition&&typeof LA_RECEIPT_PRINTING!=='undefined'&&LA_RECEIPT_PRINTING;
+const printingEnabled=!offlineEdition||laReceiptPrinting;
 const installerQa=offlineEdition&&typeof LA_INSTALLER_QA!=='undefined'&&LA_INSTALLER_QA;
 
 app.setName('LA SICILIA MALERA POS');
@@ -67,7 +70,7 @@ async function start() {
   if(!FOX_RELEASE&&!app.isPackaged&&qaDirectory&&(process.env.FOX_VERIFY_PROVISIONING_QA==='1'||fs.existsSync(path.join(userData,'fox-provisioned-qa.json')))){
     const module=await import('./qaProvisioning');if(fs.existsSync(path.join(userData,'fox-provisioned-qa.json'))){const opened=await module.openVerifiedProvisioningQa(userData);operational=opened.context;provisionedLicense=opened.license;}else{await module.showQaProvisioning(userData);return;}
   }
-  if(!offlineEdition)initializeLogging(userData);
+  if(printingEnabled)initializeLogging(userData);
   const identityFile=path.join(userData,'fox-data-identity.json');
   if(!FOX_RELEASE&&!app.isPackaged&&qaDirectory&&fs.existsSync(path.join(userData,'fox-governance-upgrade.json')))await(await import('../security/governanceUpgrade')).recoverQaGovernance(userData);
   if(!FOX_RELEASE&&!app.isPackaged&&qaDirectory&&(fs.existsSync(path.join(userData,'fox-catalog-upgrade.json'))||fs.existsSync(path.join(userData,'catalog-v1','upgrade-acceptance.json'))))await(await import('../database/catalogUpgrade')).recoverQaCatalog(userData);
@@ -105,14 +108,15 @@ async function start() {
   });
   const repositories = createRepositories(database);
   const orders = createOrderService(database, repositories);
-  const receiptRepository=createReceiptRepository(database,{internalOnly:offlineEdition}),printerAdapter=new WindowsPrinterAdapter(window);
+  const receiptOptions={internalOnly:!printingEnabled,manualPrintOnly:laReceiptPrinting};
+  const receiptRepository=createReceiptRepository(database,receiptOptions),printerAdapter=new WindowsPrinterAdapter(window);
   printManager=new PrintManager(receiptRepository,printerAdapter);
   protection=createDataProtection(window,database,()=>{printManager?.stop();operational?.retire();},offlineEdition?operational:undefined);
   const boundContext=operational;
   const authority=createAuthorization(boundContext);
   const preview=provisionedLicense?{license:provisionedLicense}:!FOX_RELEASE&&licenseQa&&qaDirectory?await(await import('./qaLicensePreview')).openQaLicensePreview(window,boundContext,qaDirectory):undefined;
   if(offlineEdition||!FOX_RELEASE&&!app.isPackaged&&qaDirectory&&(operational.profile==='dynamic-v9'||operational.profile==='dynamic-v10'||operational.profile==='dynamic-v11')){
-    staff=(await import('../security/staffSession')).openQaStaff(boundContext,offlineEdition?{laShiftAccess:true}:preview?{captureProduct:preview.license.capture}:{});
+    staff=(await import('../security/staffSession')).openQaStaff(boundContext,offlineEdition?{laShiftAccess:true,laReceiptPrinting}:preview?{captureProduct:preview.license.capture}:{});
     const {registerQaStaffIpc}=await import('../security/qaStaffIpc');
     registerQaStaffIpc(window,staff,offlineEdition);
   }else if(!FOX_RELEASE&&!app.isPackaged&&qaDirectory){
@@ -120,8 +124,8 @@ async function start() {
   }
   const layout=createLayoutService(boundContext,()=>allowQaLayoutEdit(boundContext,{release:FOX_RELEASE,packaged:app.isPackaged,qaDirectory,explicitQA:!FOX_RELEASE&&(process.env.FOX_VERIFY_FLOOR_BUILDER==='1'||process.env.FOX_VERIFY_ACT02==='1')}));
   const operationalAuthority=staff?.authorization??authority.authorization;
-  registerIpc(window, repositories, createConfigurationService(database,repositories,offlineEdition), orders, createCheckoutService(database, orders,{internalOnly:offlineEdition}),createReceiptService(receiptRepository,printerAdapter,printManager),printManager,protection,createFinanceService(database,undefined,offlineEdition?boundContext.binding?.locationId:undefined),createReservationService(database,orders),operational,layout,operationalAuthority,offlineEdition);
-  if(!offlineEdition)printManager.start();
+  registerIpc(window, repositories, createConfigurationService(database,repositories,offlineEdition), orders, createCheckoutService(database, orders,receiptOptions),createReceiptService(receiptRepository,printerAdapter,printManager,receiptOptions),printManager,protection,createFinanceService(database,undefined,offlineEdition?boundContext.binding?.locationId:undefined),createReservationService(database,orders),operational,layout,operationalAuthority,offlineEdition,printingEnabled);
+  if(printingEnabled)printManager.start();
   const rendererErrors: string[] = [];
   window.webContents.on('console-message', details => { if (details.level === 'error') { if(rendererErrors.length<50)rendererErrors.push(details.message);logError('RENDERER_CONSOLE_ERROR'); if (process.env.FOX_VERIFY_DIR) console.error('FOX verification renderer:', details.message); } });
   window.webContents.on('preload-error', (_event, _preloadPath, error) => {rendererErrors.push(error.message);logError('PRELOAD_ERROR',error);});

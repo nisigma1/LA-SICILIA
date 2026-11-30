@@ -36,12 +36,14 @@ export function validatePayload(payload:ReceiptPayload):void {
   // Reuse the established amount/item/date guards without broadening v1.
   validateLegacyPayload({...payload,schemaVersion:1,tableDisplayCode:undefined});
 }
-export function createReceiptRepository(db: Database.Database,options:{internalOnly?:boolean}={}) {
+export interface ReceiptOptions { internalOnly?: boolean; manualPrintOnly?: boolean }
+
+export function createReceiptRepository(db: Database.Database,options:ReceiptOptions={}) {
   const profile=databaseProfile(db);
   const jobs = (where: string, args: unknown[] = []) => db.prepare(`SELECT j.id,j.sale_id AS saleId,o.sale_number AS saleNumber,j.job_kind AS kind,j.status,j.last_error_code AS errorCode,j.created_at AS createdAt,j.attempt_count AS attemptCount FROM receipt_print_jobs j LEFT JOIN orders o ON o.id=j.sale_id ${where}`).all(...args) as PrintJob[];
   function settings(): ReceiptSettings {
     const device = JSON.parse((db.prepare("SELECT value FROM settings WHERE key='receipt_printer'").get() as {value:string}).value) as {deviceName:string;displayName:string}|null;
-    const autoPrint = (db.prepare("SELECT value FROM settings WHERE key='receipt_auto_print'").get() as {value:string}).value === 'true';
+    const autoPrint = !options.manualPrintOnly && (db.prepare("SELECT value FROM settings WHERE key='receipt_auto_print'").get() as {value:string}).value === 'true';
     return { deviceName: device?.deviceName ?? null, displayName: device?.displayName ?? null, autoPrint, paperWidth:80, copies:1 };
   }
   function document(saleId: string, legacy = true) {
@@ -91,11 +93,17 @@ export function createReceiptRepository(db: Database.Database,options:{internalO
       }).immediate();
     },
     tested(deviceName: string): boolean { return !!db.prepare("SELECT 1 FROM receipt_print_jobs WHERE job_kind='TEST' AND printer_device_name=? AND status='SUBMITTED' LIMIT 1").get(deviceName); },
-    onSaleCompleted(saleId: string): boolean {
+    onSaleCompleted(saleId: string, printReceipt?: boolean): boolean {
       // Durable document/outbox are part of checkout. A storage failure must reach
       // the enclosing transaction; physical printer failures occur after commit.
-      db.transaction(()=>{document(saleId,false);const config=settings();if(!options.internalOnly&&config.autoPrint&&config.deviceName)enqueue(saleId,'ORIGINAL_AUTO',randomUUID());})();
-      return true;
+      return db.transaction(()=>{
+        document(saleId,false);
+        const config=settings();
+        const shouldPrint=options.manualPrintOnly ? printReceipt===true : config.autoPrint;
+        if(options.internalOnly||!shouldPrint||!config.deviceName)return false;
+        enqueue(saleId,'ORIGINAL_AUTO',randomUUID());
+        return true;
+      })();
     },
     enqueueCopy(input: unknown): PrintJob {const value=validateReceiptAction(input);return db.transaction(()=>enqueue(value.saleId,'COPY',value.requestId)).immediate();},
     retry(input: unknown): PrintJob {
@@ -110,11 +118,11 @@ export function createReceiptRepository(db: Database.Database,options:{internalO
       }).immediate();
     },
     enqueueTest(): PrintJob {
-      return db.transaction(()=>enqueue(null,'TEST',randomUUID(),{schemaVersion:1,kind:'TEST',saleNumber:null,completedAt:new Date().toISOString(),tableCode:null,paymentMethod:null,businessDisplayName:'FOX KAFETERI',items:[],totalCents:0,currency:'EUR',nonFiscalNotice:NON_FISCAL_NOTICE})).immediate();
+      return db.transaction(()=>enqueue(null,'TEST',randomUUID(),{schemaVersion:1,kind:'TEST',saleNumber:null,completedAt:new Date().toISOString(),tableCode:null,paymentMethod:null,businessDisplayName:(db.prepare("SELECT value FROM settings WHERE key='business_name'").get() as {value:string}).value,items:[],totalCents:0,currency:'EUR',nonFiscalNotice:NON_FISCAL_NOTICE})).immediate();
     },
     state(input: unknown): ReceiptState {
       if (!validId(input)||!db.prepare("SELECT 1 FROM orders WHERE id=? AND status='CLOSED'").get(input))throw Error('Invalid completed sale');
-      return {saleId:input,...(options.internalOnly?{hasDocument:!!db.prepare('SELECT 1 FROM receipt_documents WHERE sale_id=?').get(input)}:{}),jobs:jobs('WHERE j.sale_id=? ORDER BY j.rowid DESC',[input]),generationError:!!db.prepare('SELECT 1 FROM receipt_generation_errors WHERE sale_id=? AND NOT EXISTS (SELECT 1 FROM receipt_documents WHERE sale_id=?)').get(input,input)};
+      return {saleId:input,...(options.internalOnly||options.manualPrintOnly?{hasDocument:!!db.prepare('SELECT 1 FROM receipt_documents WHERE sale_id=?').get(input)}:{}),jobs:jobs('WHERE j.sale_id=? ORDER BY j.rowid DESC',[input]),generationError:!!db.prepare('SELECT 1 FROM receipt_generation_errors WHERE sale_id=? AND NOT EXISTS (SELECT 1 FROM receipt_documents WHERE sale_id=?)').get(input,input)};
     },
     recentJobs:()=>jobs(`WHERE j.rowid IN (SELECT rowid FROM receipt_print_jobs ORDER BY rowid DESC LIMIT 30)
       OR (j.status IN ('FAILED','UNKNOWN','PENDING','SUBMITTING') AND j.sale_id IS NOT NULL

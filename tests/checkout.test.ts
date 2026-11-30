@@ -28,6 +28,18 @@ describe('atomic checkout',()=>{
     expect(readSalesReport(db,'ALL')).toMatchObject({cashCents:100,cardCents:0,unknownPaymentCents:0,summary:{salesCents:100,completedOrders:1},recentSales:[{id:order.id,paymentMethod:'CASH',totalCents:100}]});
     const before=snapshot(); expect(services().checkout.completeOrder({orderId:order.id})).toMatchObject({ok:false,code:'ALREADY_COMPLETED'}); expect(snapshot()).toEqual(before);
   });
+  it('queues only the explicitly requested receipt in manual print mode',()=>{
+    const orders=services().orders;
+    const checkout=createCheckoutService(db,orders,{manualPrintOnly:true});
+    db.prepare("UPDATE settings SET value=? WHERE key='receipt_printer'").run(JSON.stringify({deviceName:'Test printer',displayName:'Test printer'}));
+    db.prepare("UPDATE settings SET value='true' WHERE key='receipt_auto_print'").run();
+    const withoutPrint=add();
+    expect(checkout.completeOrder({orderId:withoutPrint.id,printReceipt:false})).toMatchObject({ok:true});
+    const withPrint=add();
+    expect(checkout.completeOrder({orderId:withPrint.id,printReceipt:true})).toMatchObject({ok:true,data:{receiptPrintQueued:true}});
+    expect(db.prepare('SELECT sale_id,status FROM receipt_print_jobs').all()).toEqual([{sale_id:withPrint.id,status:'PENDING'}]);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM receipt_documents').get()).toEqual({n:2});
+  });
   it('rolls back method-free checkout after financial writes when table release fails',()=>{
     const order=add(); db.exec("CREATE TRIGGER fail_unclassified_release BEFORE UPDATE OF status ON cafe_tables WHEN NEW.status='FREE' BEGIN SELECT RAISE(ABORT,'injected failure'); END");
     const before=snapshot(); expect(services().checkout.completeOrder({orderId:order.id})).toMatchObject({ok:false,code:'CHECKOUT_FAILED'}); expect(snapshot()).toEqual(before);

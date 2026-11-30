@@ -1,5 +1,5 @@
 import { RECEIPT_PROFILE, type Printer, type ReceiptSettings, type ReceiptResult, type PrintJob } from '../../src/domain/receipts';
-import type { ReceiptRepository } from './repository';
+import type { ReceiptOptions, ReceiptRepository } from './repository';
 import { renderReceipt } from './render';
 import {logError} from '../main/logging';
 import {captureRequestAuthority,captureRequestCommit} from '../main/authorization';
@@ -45,7 +45,7 @@ export class PrintManager {
   }
 }
 const messages:Record<string,string>={NO_PRINTER_CONFIGURED:'Printeri i kuponit nuk është konfiguruar.',PRINTER_NOT_FOUND:'Printeri i zgjedhur nuk u gjet.'};
-export function createReceiptService(repository: ReceiptRepository, adapter: PrinterAdapter, manager: PrintManager) {
+export function createReceiptService(repository: ReceiptRepository, adapter: PrinterAdapter, manager: PrintManager, options: ReceiptOptions = {}) {
   async function result<T>(operation:()=>T|Promise<T>):Promise<ReceiptResult<T>>{try{return{ok:true,data:await operation()};}catch(error){logError('RECEIPT_REQUEST',error);return{ok:false,message:error instanceof Error&&messages[error.message] ? messages[error.message]! : 'Veprimi i kuponit nuk u krye. Kontrollo printerin dhe provo përsëri.'};}}
   return {
     listPrinters:()=>result(()=>adapter.list()),
@@ -54,6 +54,7 @@ export function createReceiptService(repository: ReceiptRepository, adapter: Pri
       if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Invalid settings');
       const config=input as ReceiptSettings;
       if(Object.keys(config).some(key=>!['deviceName','autoPrint','paperWidth','copies'].includes(key))||!(config.deviceName===null||typeof config.deviceName==='string'&&config.deviceName.length>0&&config.deviceName.length<=512)||typeof config.autoPrint!=='boolean'||config.paperWidth!==80||config.copies!==1)throw Error('Invalid printer settings');
+      if(options.manualPrintOnly&&config.autoPrint)return {saved:false,message:'Zgjidh printimin për secilën pagesë.'} as const;
       const printer=config.deviceName ? (await adapter.list()).find(p=>p.deviceName===config.deviceName) : undefined;
       if(config.deviceName&&!printer)throw Error('PRINTER_NOT_FOUND');
       if(config.autoPrint&&(!config.deviceName||!repository.tested(config.deviceName)))return {saved:false,message:'Zgjidh printerin dhe testo printimin para aktivizimit automatik.'} as const;

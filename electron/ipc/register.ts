@@ -19,9 +19,9 @@ import {createOnboardingService} from '../database/onboarding';
 import {ONBOARDING_IPC} from '../../src/domain/onboarding';
 import {createMenuImport} from '../database/menuImport';
 import {laSiciliaVariant} from '../main/laSicilia';
-export function registerIpc(window: BrowserWindow, repositories: ReturnType<typeof createRepositories>, configuration: ReturnType<typeof createConfigurationService>, orders: ReturnType<typeof createOrderService>, checkout: ReturnType<typeof createCheckoutService>, receipts: ReceiptService, printManager: PrintManager, data?:DataProtectionService, finance?:ReturnType<typeof createFinanceService>, reservations?:ReturnType<typeof createReservationService>,context?:OperationalRequestGuard,layout?:ReturnType<typeof createLayoutService>,authorization?:Authorization,offlineEdition=false): void {
+export function registerIpc(window: BrowserWindow, repositories: ReturnType<typeof createRepositories>, configuration: ReturnType<typeof createConfigurationService>, orders: ReturnType<typeof createOrderService>, checkout: ReturnType<typeof createCheckoutService>, receipts: ReceiptService, printManager: PrintManager, data?:DataProtectionService, finance?:ReturnType<typeof createFinanceService>, reservations?:ReturnType<typeof createReservationService>,context?:OperationalRequestGuard,layout?:ReturnType<typeof createLayoutService>,authorization?:Authorization,offlineEdition=false,printingEnabled=!offlineEdition): void {
   const handle:typeof ipcMain.handle=(channel,listener)=>ipcMain.handle(channel,(event,...args:unknown[])=>{
-   if(offlineEdition&&channel.startsWith('fox:receipts:')&&channel!==IPC.receiptState)throw Error('FOX_AUTH_DENIED');
+   if(!printingEnabled&&channel.startsWith('fox:receipts:')&&channel!==IPC.receiptState)throw Error('FOX_AUTH_DENIED');
    if(data?.isMaintenance())throw Error('FOX_DATA_MAINTENANCE');
    const execute=()=>{
     if(data?.isMaintenance())throw Error('FOX_DATA_MAINTENANCE');
@@ -119,7 +119,7 @@ export function registerIpc(window: BrowserWindow, repositories: ReturnType<type
   handle(IPC.completeOrder, (event, ...args: unknown[]) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || args.length !== 1) throw new Error('Unauthorized FOX request');
     const result=checkout.completeOrder(args[0]);
-    if(result.ok&&!offlineEdition)printManager.kick();
+    if(result.ok&&printingEnabled)printManager.kick();
     return result;
   });
   handle('fox:settings:business-name',(event,...args:unknown[])=>{

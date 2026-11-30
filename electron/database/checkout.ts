@@ -2,14 +2,14 @@ import type Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import type { CheckoutErrorCode, CheckoutResult } from '../../src/domain/types';
 import type { createOrderService } from './orders';
-import { createReceiptRepository } from '../receipts/repository';
+import { createReceiptRepository, type ReceiptOptions } from '../receipts/repository';
 import {logError} from '../main/logging';
 import {exactQuantity,assertCashTotals} from './numericSafety';
 import {prepareFinancialCapacity,sealFinancialCapacity,commitFinancialCapacity,type FinancialCapacity} from './financialCapacity';
 
 class CheckoutError extends Error { constructor(readonly code: CheckoutErrorCode, message: string) { super(message); } }
 const fail = (code: CheckoutErrorCode, message: string): never => { throw new CheckoutError(code, message); };
-export function createCheckoutService(db: Database.Database, orders: ReturnType<typeof createOrderService>,options:{internalOnly?:boolean}={}) {
+export function createCheckoutService(db: Database.Database, orders: ReturnType<typeof createOrderService>,options:ReceiptOptions={}) {
   const receipts = createReceiptRepository(db,options);
   return {
     completeOrder(input: unknown): CheckoutResult {
@@ -18,7 +18,8 @@ export function createCheckoutService(db: Database.Database, orders: ReturnType<
         const data=db.transaction(() => {
           if (!input || typeof input !== 'object' || Array.isArray(input)) return fail('INVALID_REQUEST', 'Kërkesa e pagesës nuk është e vlefshme.');
           const request = input as Record<string, unknown>;
-          if (Object.keys(request).some(k => !['orderId','expectedRevision'].includes(k)) || typeof request.orderId !== 'string' || !request.orderId || request.orderId.length > 200 || (request.expectedRevision !== undefined && typeof request.expectedRevision !== 'string')) return fail('INVALID_REQUEST', 'Kërkesa e pagesës nuk është e vlefshme.');
+          if (Object.keys(request).some(k => !['orderId','expectedRevision','printReceipt'].includes(k)) || typeof request.orderId !== 'string' || !request.orderId || request.orderId.length > 200 || (request.expectedRevision !== undefined && typeof request.expectedRevision !== 'string')) return fail('INVALID_REQUEST', 'Kërkesa e pagesës nuk është e vlefshme.');
+          if (Object.hasOwn(request,'printReceipt') && (typeof request.printReceipt!=='boolean'||!options.manualPrintOnly||options.internalOnly)) return fail('INVALID_REQUEST', 'Zgjedhja e printimit nuk është e vlefshme.');
           const row = db.prepare('SELECT id,table_id,status FROM orders WHERE id=?').get(request.orderId) as { id: string; table_id: string; status: string } | undefined;
           if (row?.status === 'CLOSED') return fail('ALREADY_COMPLETED', 'Kjo porosi është paguar tashmë. Rifresko gjendjen.');
           if (!row || row.status !== 'OPEN') return fail('ORDER_NOT_OPEN', 'Porosia nuk është më aktive. Rifresko gjendjen.');
@@ -67,9 +68,9 @@ export function createCheckoutService(db: Database.Database, orders: ReturnType<
           if (update.changes !== 1) return fail('ALREADY_COMPLETED', 'Kjo porosi është paguar tashmë.');
           db.prepare("UPDATE cafe_tables SET status='FREE',updated_at=? WHERE id=?").run(now,row.table_id);
           assertCashTotals(db);
-          const receiptWarning = !receipts.onSaleCompleted(row.id);
+          const receiptPrintQueued = receipts.onSaleCompleted(row.id, request.printReceipt===true);
           sealFinancialCapacity(db,capacity);
-          return { orderId: row.id, saleNumber: sequence.number, paymentMethod, totalCents, completedAt: now, ...(receiptWarning ? {receiptWarning:true} : {}), workspace: orders.getForTable(row.table_id) };
+          return { orderId: row.id, saleNumber: sequence.number, paymentMethod, totalCents, completedAt: now, ...(request.printReceipt===true ? {receiptPrintQueued} : {}), workspace: orders.getForTable(row.table_id) };
         }).immediate();
         commitFinancialCapacity(db,capacity);
         return {ok:true,data};

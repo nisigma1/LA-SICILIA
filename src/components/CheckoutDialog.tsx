@@ -3,7 +3,7 @@ import { formatMoney } from '../domain/money';
 import type { ActiveOrderItem } from '../domain/types';
 import { Button } from './ui';
 
-export function CheckoutDialog({ tableCode, items, totalCents, onClose, onConfirm }: { tableCode: string; items: ActiveOrderItem[]; totalCents: number; onClose: () => void; onConfirm: () => Promise<string | null> }) {
+export function CheckoutDialog({ tableCode, items, totalCents, offerPrint = false, onClose, onConfirm }: { tableCode: string; items: ActiveOrderItem[]; totalCents: number; offerPrint?: boolean; onClose: () => void; onConfirm: (printReceipt: boolean) => Promise<string | null> }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -14,10 +14,10 @@ export function CheckoutDialog({ tableCode, items, totalCents, onClose, onConfir
     dialog.current?.querySelector<HTMLButtonElement>('[data-cancel-payment]')?.focus();
     return () => { dialog.current?.close(); opener?.focus(); };
   }, []);
-  async function confirm() {
+  async function confirm(printReceipt: boolean) {
     if (submitting.current) return;
     submitting.current = true; setBusy(true); setError('');
-    try { const message = await onConfirm(); if (message) setError(message); }
+    try { const message = await onConfirm(printReceipt); if (message) setError(message); }
     finally { submitting.current = false; setBusy(false); }
   }
   return <dialog ref={dialog} className="checkout-dialog" aria-labelledby="checkout-title" onKeyDown={e => {
@@ -41,6 +41,10 @@ export function CheckoutDialog({ tableCode, items, totalCents, onClose, onConfir
     <div className="checkout-total"><span>Totali për pagesë</span><strong data-checkout-total>{formatMoney(totalCents)}</strong></div>
     <p className="checkout-method">Pagesa: <strong>Cash</strong></p>
     {error && <p className="form-error" role="alert">{error}</p>}
-    <footer><Button data-cancel-payment disabled={busy} onClick={onClose}>Anulo</Button><Button variant="primary" data-confirm-payment disabled={busy} onClick={confirm}>{busy ? 'Duke regjistruar…' : 'Mbyll llogarinë'}</Button></footer>
+    <footer>
+      <Button data-cancel-payment disabled={busy} onClick={onClose}>Anulo</Button>
+      {offerPrint && <Button data-confirm-print disabled={busy} onClick={() => void confirm(true)}>Me printim</Button>}
+      <Button variant="primary" data-confirm-payment disabled={busy} onClick={() => void confirm(false)}>{busy ? 'Duke regjistruar…' : offerPrint ? 'Pa printim' : 'Mbyll llogarinë'}</Button>
+    </footer>
   </dialog>;
 }

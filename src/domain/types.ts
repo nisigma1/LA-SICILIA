@@ -55,9 +55,9 @@ export interface ReportSummary {
 }
 export type HistoricalPaymentMethod = 'CASH' | 'CARD';
 export type ReportPeriod = 'TODAY' | '7_DAYS' | '30_DAYS' | 'ALL';
-export interface CompleteOrderRequest { orderId: string; expectedRevision?: string }
+export interface CompleteOrderRequest { orderId: string; expectedRevision?: string; printReceipt?: boolean }
 export type CheckoutErrorCode = 'INVALID_REQUEST' | 'ORDER_NOT_OPEN' | 'ORDER_EMPTY' | 'INVENTORY_UNCONFIGURED' | 'STOCK_UNKNOWN' | 'INSUFFICIENT_STOCK' | 'ALREADY_COMPLETED' | 'ORDER_CHANGED' | 'CHECKOUT_FAILED';
-export type CheckoutResult = { ok: true; data: { orderId: string; saleNumber: number; paymentMethod: 'CASH'; totalCents: number; completedAt: string; receiptWarning?: boolean; workspace: OrderWorkspace } } | { ok: false; code: CheckoutErrorCode; message: string };
+export type CheckoutResult = { ok: true; data: { orderId: string; saleNumber: number; paymentMethod: 'CASH'; totalCents: number; completedAt: string; receiptWarning?: boolean; receiptPrintQueued?: boolean; workspace: OrderWorkspace } } | { ok: false; code: CheckoutErrorCode; message: string };
 export interface SaleReportItem { id: string; name: string; quantity: number; unitPriceCents: number; unitCostCents: number | null; totalCents: number; costCents: number | null; profitCents: number | null }
 export interface SalesReport {
   summary: ReportSummary; period: ReportPeriod | import('./finance').FinanceQuery; cashCents: number; cardCents: number; unknownPaymentCents: number;

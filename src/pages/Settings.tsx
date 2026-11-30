@@ -37,5 +37,5 @@ export function Settings({laSicilia=false,permissions}:{laSicilia?:boolean;permi
   const { data, error, retry } = useData(load);
   const header = <PageHeader title="Cilësimet" helper={laSicilia?'Emri i biznesit në këtë pajisje.':'Të dhënat bazë të FOX Kafeteri.'}/>;
   if (!data) return <>{header}<DataState error={error} retry={retry}/></>;
-  return <div data-page="settings">{header}<div className="settings-grid"><section className="settings-panel business-settings"><div className="settings-section-header"><Icon name="settings"/><div><h2>Biznesi</h2><p>Informacioni i biznesit në këtë pajisje.</p></div></div><BusinessName settings={data}/></section>{!laSicilia&&<><ReceiptSettingsPanel/><DataProtectionPanel permissions={permissions}/></>}</div></div>;
+  return <div data-page="settings">{header}<div className="settings-grid"><section className="settings-panel business-settings"><div className="settings-section-header"><Icon name="settings"/><div><h2>Biznesi</h2><p>Informacioni i biznesit në këtë pajisje.</p></div></div><BusinessName settings={data}/></section>{(!laSicilia||window.fox.laReceiptPrinting)&&<ReceiptSettingsPanel manualPrintOnly={window.fox.laReceiptPrinting}/>}{!laSicilia&&<DataProtectionPanel permissions={permissions}/>}</div></div>;
 }

@@ -238,6 +238,8 @@ async function openWorkspace(attach) {
   await clickText(evaluate,'.staff-login button','Hyr');
   await poll(evaluate,'Boolean(document.querySelector("[data-position-id]"))');
   assert.equal(await evaluate('document.querySelector(".staff-operator span")?.textContent'),roster[0].name);
+  assert.equal(await evaluate('Boolean(fox.laReceiptPrinting)'), acceptance);
+  if (acceptance) assert.equal(await evaluate('Array.from(document.querySelectorAll("button")).some(button => button.textContent.trim() === "Kuponët")'), true);
   assert.equal(await evaluate('Array.from(document.querySelectorAll("button")).some(button => /aktivizo licencën|printer|abonim/i.test(button.textContent))'), false);
   return page;
 }
@@ -270,7 +272,7 @@ async function verifySale(attach, create) {
     await clickText(evaluate, '.la-admin summary', 'Administrimi');
     await clickText(evaluate, '.la-admin button', 'Cilësimet e lokalit');
     await poll(evaluate, 'Boolean(document.querySelector("[data-business-form]"))');
-    assert.equal(await evaluate('document.querySelectorAll(".settings-grid > section").length'), 1);
+    assert.equal(await evaluate('document.querySelectorAll(".settings-grid > section").length'), acceptance ? 2 : 1);
     assert.equal(await evaluate('typeof fox.data.backupPortable'), 'function');
     await clickText(evaluate, '[data-nav=tables]', 'Tavolinat');
     const firstTable = await evaluate('fox.tables.list().then(tables=>tables.find(table=>table.displayLabel==="B1").id)');
@@ -310,6 +312,10 @@ async function verifySale(attach, create) {
     await click(`[data-position-id="${table}"]`);
     const { id, revision } = await evaluate(`${order}.then(result => result.order)`);
     await click('[data-open-checkout]');
+    if (acceptance) {
+      assert.equal(await evaluate('document.querySelector("[data-confirm-payment]").textContent.trim()'), 'Pa printim');
+      assert.equal(await evaluate('document.querySelector("[data-confirm-print]").textContent.trim()'), 'Me printim');
+    }
     await click('[data-confirm-payment]');
     await poll(evaluate, 'fox.finance.report({period:"ALL"}).then(report => report.sales.cashCents===650)');
     const duplicate = await evaluate(`fox.orders.completeOrder(${JSON.stringify({ orderId: id, expectedRevision: revision })})`);
@@ -319,10 +325,10 @@ async function verifySale(attach, create) {
     const report = await fox.finance.report({period:"ALL"}), sale = report.sales.recentSales[0];
     const receipt = await fox.receipts.getState(sale.id), product = (await fox.products.list()).find(item=>item.name===${name});
     return {sales:report.sales.summary.salesCents,cash:report.sales.cashCents,cost:report.sales.summary.costCents,
-      count:report.sales.recentSales.length,stock:product.stockQuantity,hasDocument:receipt.ok && receipt.data.hasDocument,
+      count:report.sales.recentSales.length,stock:product.stockQuantity,hasDocument:receipt.ok && receipt.data.hasDocument, printJobs:receipt.ok && receipt.data.jobs.length,
       printerDenied:await fox.receipts.listPrinters().then(()=>false,()=>true)};
   })()`);
-  assert.deepEqual(result, { sales: 650, cash: 650, cost: 220, count: 1, stock: 9, hasDocument: true, printerDenied: true });
+  assert.deepEqual(result, { sales: 650, cash: 650, cost: 220, count: 1, stock: 9, hasDocument: true, printJobs: 0, printerDenied: !acceptance });
   if (create) {
     await evaluate('document.querySelector(\'[data-nav="reports"]\').click()');
     await poll(evaluate, 'Boolean(document.querySelector("[data-page=reports] [data-sale-id]"))');
@@ -394,8 +400,8 @@ try {
   }
   await installedRenderer(attach => verifySale(attach, true));
   record('The isolated app requires a shift PIN and opens the floor after login');
-  record('Synthetic POROSIT and CASH checkout produced one sale, stock movement and internal receipt; duplicate checkout and printing were denied');
-  record(`The ${confirmedMenu.items.length} menu items start active without stock tracking. Settings shows just the business name and local backup is supported`);
+  record('Synthetic POROSIT and CASH checkout produced one sale, stock movement and internal receipt; duplicate checkout was denied and no print job was queued');
+  record(`The ${confirmedMenu.items.length} menu items start active without stock tracking. local backup is supported`);
   assert.equal(fs.realpathSync.native(data), data);
   const before = [hash(database), hash(staffStore)];
   evidence.financial = financialSnapshot();
