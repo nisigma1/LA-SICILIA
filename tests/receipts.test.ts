@@ -41,15 +41,24 @@ describe('receipt snapshots and migration',()=>{
  it('OPEN order cannot produce a final receipt or copy',()=>{setup();const id=sale('M5',false);expect(()=>repo().document(id)).toThrow();expect(()=>repo().enqueueCopy({saleId:id,requestId:randomUUID()})).toThrow();});
  it('integer-cent reconciliation rejects mismatched, unsafe and fractional payloads',()=>{const payload=repo().document(sale()).payload;expect(()=>validatePayload({...payload,totalCents:101})).toThrow();expect(()=>validatePayload({...payload,totalCents:1.1})).toThrow();expect(()=>validatePayload({...payload,items:[{name:'x',quantity:2,unitPriceCents:Number.MAX_SAFE_INTEGER,lineTotalCents:Number.MAX_SAFE_INTEGER*2}],totalCents:Number.MAX_SAFE_INTEGER*2})).toThrow();});
  it('escapes HTML-like names, Albanian text and business text without remote resources',()=>{const payload=repo().document(sale()).payload;const html=renderReceipt({...payload,businessDisplayName:'FOX <script>alert(1)</script>',items:[{...payload.items[0]!,name:'Çaj ë Ë ç Ç <img src=x onerror="alert(1)"> & \' "'}]},true);expect(html).toContain('KOPJE');expect(html).toContain('KUPON JO-FISKAL');expect(html).toContain('nuk e zëvendëson kuponin fiskal');expect(html).toContain('ë Ë ç Ç');expect(html).toContain('&lt;img');expect(html).not.toContain('<script>');expect(html).not.toContain('<img');expect(html).not.toContain('https:');expect(html).not.toContain('purchase_cost');});
- it('renders LA receipts with aligned amounts and without fiscal notices',()=>{
+ it('renders the LA receipt with four columns and immutable line values',()=>{
    const base=repo().document(sale()).payload;
    const items=[{name:'Çaj <special>',quantity:3,unitPriceCents:125,lineTotalCents:375}];
    const html=renderLaReceipt({...base,items,totalCents:375},true);
    expect(html).toContain('KOPJE');
    expect(html).toContain('Çaj &lt;special&gt;');
-   expect(html).toContain('3 × 1.25 €');
-   expect(html.match(/<strong>3\.75 €<\/strong>/g)).toHaveLength(2);
+   for(const heading of ['Përshkrimi','Sasia','Çmimi','Vlera']) expect(html).toContain(heading);
+   expect(html.match(/<td class="number">([^<]+)<\/td>/g)?.map(cell=>cell.replace(/<[^>]+>/g,''))).toEqual(['3','1.25','3.75']);
+   expect(html).toContain('<strong>3.75 €</strong>');
    expect(html).not.toMatch(/jo-fiskal|zëvendëson/i);
+ });
+ it('shows printer alignment with a labelled LA test receipt and sample amounts',()=>{
+   const base=repo().document(sale()).payload;
+   const html=renderLaReceipt({...base,kind:'TEST',saleNumber:null,tableCode:null,items:[],totalCents:0});
+   expect(html).toContain('TEST PRINTERI');
+   expect(html).toContain('<td class="number">1.20</td>');
+   expect(html).toContain('<strong>1.20 €</strong>');
+   expect(html).not.toContain('Kuponi nr.');
  });
  it('supports long product names, large totals and many immutable items',()=>{const base=repo().document(sale()).payload;const payload:ReceiptPayload={...base,items:Array.from({length:25},()=>({name:'Çaj shumë i gjatë '.repeat(15),quantity:2,unitPriceCents:12345,lineTotalCents:24690})),totalCents:617250};validatePayload(payload);const html=renderReceipt(payload);expect(html.match(/class="line"/g)).toHaveLength(25);expect(html).toContain('6172.50 €');expect(html).toContain('overflow-wrap:anywhere');});
  it('receipt storage error rolls back the entire checkout before commit',()=>{db.exec("CREATE TRIGGER inject_receipt_error BEFORE INSERT ON receipt_documents BEGIN SELECT RAISE(ABORT,'QA receipt metadata failure'); END");const id=sale('M5',false),before=financial();expect(createCheckoutService(db,createOrderService(db,createRepositories(db))).completeOrder({orderId:id}).ok).toBe(false);expect(financial()).toEqual(before);expect(readSalesReport(db,'ALL').summary.completedOrders).toBe(0);expect(db.prepare("SELECT quantity FROM inventory_balances WHERE product_id='KAFE-1'").get()).toEqual({quantity:100});});
