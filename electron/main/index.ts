@@ -13,6 +13,7 @@ import { registerIpc } from '../ipc/register';
 import { verificationDirectory } from '../database/safety';
 import { createReceiptRepository } from '../receipts/repository';
 import { PrintManager, createReceiptService } from '../receipts/manager';
+import { renderLaReceipt } from '../receipts/render';
 import { WindowsPrinterAdapter } from '../receipts/windowsAdapter';
 import {initializeLogging,logError} from './logging';
 import {createDataProtection,type DataProtectionService} from './dataProtection';
@@ -110,7 +111,7 @@ async function start() {
   const orders = createOrderService(database, repositories);
   const receiptOptions={internalOnly:!printingEnabled,manualPrintOnly:laReceiptPrinting};
   const receiptRepository=createReceiptRepository(database,receiptOptions),printerAdapter=new WindowsPrinterAdapter(window);
-  printManager=new PrintManager(receiptRepository,printerAdapter);
+  printManager=new PrintManager(receiptRepository,printerAdapter,undefined,laReceiptPrinting ? renderLaReceipt : undefined);
   protection=createDataProtection(window,database,()=>{printManager?.stop();operational?.retire();},offlineEdition?operational:undefined);
   const boundContext=operational;
   const authority=createAuthorization(boundContext);
