@@ -9,7 +9,7 @@ export function renderReceipt(payload: ReceiptPayload, copy = false): string {
 </style></head><body><main><h1>${escape(payload.businessDisplayName)}</h1><h2>KUPON JO-FISKAL</h2>${copy ? '<p class="copy">KOPJE</p>' : ''}<div class="meta">${payload.kind === 'TEST' ? '<strong>TEST PRINTERI</strong><p>ë Ë ç Ç · 0123456789 · 1.20 €</p>' : `<p>Shitja ${formatSaleNumber(payload.saleNumber!)}</p><p>Tavolina ${escape(payload.tableDisplayCode ?? payload.tableCode!)}</p>`}<p>${escape(formatLocalDateTime(payload.completedAt))}</p></div>${payload.items.map(item => `<div class="line"><div class="name">${item.quantity} × ${escape(item.name)}</div><div class="amounts"><span>${money(item.unitPriceCents)} / njësi</span><strong>${money(item.lineTotalCents)}</strong></div></div>`).join('')}${payload.kind === 'SALE' ? `<div class="total"><span>TOTALI</span><span>${money(payload.totalCents)}</span></div><p>Pagesa: ${payload.paymentMethod === null ? 'Pa metodë të regjistruar' : payload.paymentMethod === 'CASH' ? 'Para të gatshme' : 'Kartelë historike'}</p>` : ''}<p class="notice">${escape(NON_FISCAL_NOTICE)}</p><p class="footer">Faleminderit!</p></main></body></html>`;
 }
 
-// Keep the text inside the printable area of 80 mm thermal rolls.
+// Leave extra room on the right for thermal drivers that clip the page edge.
 export function renderLaReceipt(payload: ReceiptPayload, copy = false): string {
   const metadata = payload.kind === 'TEST'
     ? '<strong>TEST PRINTERI</strong><p>ë Ë ç Ç · 0123456789 · 1.20 €</p>'
@@ -35,7 +35,7 @@ export function renderLaReceipt(payload: ReceiptPayload, copy = false): string {
 *{box-sizing:border-box}
 html,body{margin:0;background:white;color:black}
 body{width:${RECEIPT_PROFILE.paperWidthMm}mm;padding:3mm 6mm;font:13px/1.35 Arial,sans-serif;font-variant-numeric:tabular-nums}
-main{width:100%}
+main{width:100%;max-width:48mm}
 h1,.copy,.footer{text-align:center}
 h1{font-size:19px;margin:0 0 2mm;overflow-wrap:anywhere}
 .copy{font-weight:bold}
