@@ -35,7 +35,7 @@ export function renderLaReceipt(payload: ReceiptPayload, copy = false): string {
 @page{margin:0}
 *{box-sizing:border-box}
 html,body{margin:0;background:white;color:black}
-body{width:${RECEIPT_PROFILE.paperWidthMm}mm;padding:3mm 6mm;font:11px/1.3 Arial,sans-serif;font-variant-numeric:tabular-nums}
+body{width:${RECEIPT_PROFILE.paperWidthMm}mm;padding:3mm 6mm 3mm 2mm;font:11px/1.3 Arial,sans-serif;font-variant-numeric:tabular-nums}
 main{width:100%;max-width:48mm}
 h1,p,td,th{overflow-wrap:anywhere}
 h1{font-size:14px;margin:0}
