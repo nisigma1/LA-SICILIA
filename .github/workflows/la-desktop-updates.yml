@@ -60,7 +60,7 @@ jobs:
         id: package
         shell: pwsh
         run: |
-          $files = @(Get-ChildItem release/la-installer-acceptance-* -Filter la-installer-acceptance.json)
+          $files = @(Get-ChildItem -LiteralPath release -Recurse -File -Filter la-installer-acceptance.json)
           if ($files.Count -ne 1) { throw 'Expected one update package manifest' }
           $manifest=$files[0]
           node scripts/verify-la-installed-qa.mjs $manifest.DirectoryName
