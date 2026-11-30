@@ -4,8 +4,9 @@ import { Inventory } from '../pages/Inventory';
 import { Reports } from '../pages/Reports';
 import { Settings } from '../pages/Settings';
 import { formatLocalDateTime } from '../domain/display';
-import { Button, Icon } from '../components/ui';
+import { Button, Icon, PageHeader } from '../components/ui';
 import { PrintNotices } from '../components/PrintNotices';
+import { ReceiptSettingsPanel } from '../components/ReceiptSettingsPanel';
 import { DataState } from '../components/DataState';
 import { StaffManagement } from '../components/StaffManagement';
 import { Onboarding } from '../components/Onboarding';
@@ -20,13 +21,14 @@ const sections = [
   { id: 'reports', label: 'Raportet', component: Reports },
   { id: 'settings', label: 'Cilësimet', component: Settings },
 ] as const;
-type Section = (typeof sections)[number]['id'] | 'staff' | 'onboarding';
+type Section = (typeof sections)[number]['id'] | 'staff' | 'onboarding' | 'printer';
 interface StaffSession { id: string; name: string; permissions: readonly string[]; logout(): void }
 
 export function App({ staff }: { staff?: StaffSession } = {}) {
   const context = usePositionContext();
   const laSicilia = context.data && 'variant' in context.data && context.data.variant === 'la-sicilia';
   const has = (permission: string) => !staff || staff.permissions.includes(permission);
+  const canManagePrinter = Boolean(laSicilia && window.fox.laReceiptPrinting && has('printer.manage'));
   const canAdmin = window.fox.laOffline === true || Boolean(staff && has('settings.manage'));
   const canOnboard = Boolean(window.fox.laOffline !== true && window.fox.onboarding && canAdmin);
   const canManageStaff = Boolean(window.fox.governance && staff && has('staff.read'));
@@ -55,6 +57,7 @@ export function App({ staff }: { staff?: StaffSession } = {}) {
       <nav aria-label="Navigimi kryesor">
         {!laSicilia && canOnboard && <button data-nav="onboarding" aria-current={section==='onboarding'?'page':undefined} onClick={()=>setSection('onboarding')}>Konfigurimi</button>}
         {visible.map(item => <button key={item.id} data-nav={item.id} aria-current={section===item.id?'page':undefined} onClick={()=>setSection(item.id)}><Icon name={item.id}/>{item.label}</button>)}
+        {canManagePrinter && <button data-nav="printer" aria-current={section==='printer'?'page':undefined} onClick={()=>setSection('printer')}><Icon name="settings"/>Printeri</button>}
         {!laSicilia && canManageStaff && <button aria-current={section==='staff'?'page':undefined} onClick={()=>setSection('staff')}>Punonjësit</button>}
       </nav>
       {laSicilia ? <div className="local-label"><span className="local-helper">Në këtë pajisje</span><strong>LA SICILIA</strong></div> : <div className="local-label"><span>Lokale</span><span className="local-helper">Të dhënat në këtë pajisje</span></div>}
@@ -63,8 +66,6 @@ export function App({ staff }: { staff?: StaffSession } = {}) {
       <div className="topbar">
         {laSicilia && section === 'tables' && <div className="la-tables-title"><h1>Tavolinat</h1><p>Pamje e lokalit dhe menaxhimi i porosive.</p></div>}
         {staff && <div className="staff-operator"><span>{staff.name}</span><button onClick={staff.logout}>Ndërro punonjësin / Dil</button></div>}
-        {laSicilia && window.fox.laReceiptPrinting && has('printer.manage') &&
-          <Button variant="secondary" onClick={()=>setSection('settings')}>Kuponët</Button>}
         {laSicilia && canAdmin && <details className="la-admin">
           <summary>Administrimi</summary>
           <div className="la-admin-actions" onClick={event=>event.currentTarget.parentElement?.removeAttribute('open')}>
@@ -81,7 +82,9 @@ export function App({ staff }: { staff?: StaffSession } = {}) {
           ? <Onboarding onDismiss={()=>setSection('tables')} onCompleted={()=>setSection('tables')} onOpen={onOpen}/>
           : section==='staff' && canManageStaff
             ? <StaffManagement actor={staff!} laOffline={window.fox.laOffline===true}/>
-            : <Page laSicilia={Boolean(laSicilia)} permissions={staff?.permissions}/>}
+            : section==='printer' && canManagePrinter
+              ? <div data-page="printer"><PageHeader title="Printeri" helper="Printimin e zgjedh për çdo pagesë."/><div className="settings-grid"><ReceiptSettingsPanel manualPrintOnly/></div></div>
+              : <Page laSicilia={Boolean(laSicilia)} permissions={staff?.permissions}/>}
       </main>
     </div>
   </div></OrderDraftProvider>;

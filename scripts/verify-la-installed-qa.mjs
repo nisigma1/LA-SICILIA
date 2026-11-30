@@ -239,8 +239,13 @@ async function openWorkspace(attach) {
   await poll(evaluate,'Boolean(document.querySelector("[data-position-id]"))');
   assert.equal(await evaluate('document.querySelector(".staff-operator span")?.textContent'),roster[0].name);
   assert.equal(await evaluate('Boolean(fox.laReceiptPrinting)'), acceptance);
-  if (acceptance) assert.equal(await evaluate('Array.from(document.querySelectorAll("button")).some(button => button.textContent.trim() === "Kuponët")'), true);
-  assert.equal(await evaluate('Array.from(document.querySelectorAll("button")).some(button => /aktivizo licencën|printer|abonim/i.test(button.textContent))'), false);
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-nav=printer]"))'), acceptance);
+  if (acceptance) {
+    await clickText(evaluate, '[data-nav=printer]', 'Printeri');
+    await poll(evaluate, 'Boolean(document.querySelector("[data-page=printer] .receipt-settings select"))');
+    await clickText(evaluate, '[data-nav=tables]', 'Tavolinat');
+  }
+  assert.equal(await evaluate('Array.from(document.querySelectorAll("button")).some(button => /aktivizo licencën|abonim/i.test(button.textContent))'), false);
   return page;
 }
 async function verifySale(attach, create) {
