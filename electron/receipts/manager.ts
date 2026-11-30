@@ -9,7 +9,7 @@ export class PrintManager {
   private running?: Promise<void>;
   private stopped = false;
   private abort?: AbortController;
-  constructor(private readonly repository: ReceiptRepository, private readonly adapter: PrinterAdapter, private readonly timeoutMs: number = RECEIPT_PROFILE.submissionTimeoutMs) {}
+  constructor(private readonly repository: ReceiptRepository, private readonly adapter: PrinterAdapter, private readonly timeoutMs: number = RECEIPT_PROFILE.submissionTimeoutMs, private readonly render = renderReceipt) {}
   start(): void {this.repository.recover();this.kick();}
   stop(): void {this.stopped=true;this.abort?.abort();}
   kick(): void {if(!this.stopped&&!this.running){this.running=this.drain().catch(error=>logError('PRINT_QUEUE_FAILURE',error)).finally(()=>{this.running=undefined;});}}
@@ -24,7 +24,7 @@ export class PrintManager {
       const controller=new AbortController();this.abort=controller;
       let submissionStarted=false;
       try{
-        const payload=this.repository.payload(job),html=renderReceipt(payload,job.kind==='COPY');
+        const payload=this.repository.payload(job),html=this.render(payload,job.kind==='COPY');
         const operation=(async()=>{
           const printers=await this.adapter.list();
           if(controller.signal.aborted)throw new PrintError('PRINT_TIMEOUT',submissionStarted);
