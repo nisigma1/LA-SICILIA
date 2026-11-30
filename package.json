@@ -15,7 +15,7 @@
     "test:la:load": "node scripts/test.mjs tests/laSiciliaLoad.test.ts",
     "build": "npm run typecheck && vite build && node scripts/build-electron.mjs",
     "build:la:qa": "npm run typecheck && vite build && node scripts/build-electron.mjs --release --la-offline --la-installer-qa",
-    "ci:la": "npm run release:scan && npm run build:la:qa && npm test -- tests/laDesktopUpdate.test.ts tests/laOffline.test.ts tests/laSiciliaOperations.test.ts tests/legacyContracts.test.ts tests/checkout.test.ts tests/authorization.test.ts tests/authorizationRed.test.ts tests/operatorUx.test.ts tests/receiptState.test.mjs --testTimeout=30000 && node scripts/verify-la-installed-qa.mjs --electron --recovery && node scripts/verify-la-installed-qa.mjs --electron --ordering-ux && node scripts/verify-la-installed-qa.mjs --electron --controls",
+    "ci:la": "npm run release:scan && npm run build:la:qa && npm test -- tests/laDesktopUpdate.test.ts tests/laOffline.test.ts tests/laSiciliaOperations.test.ts tests/legacyContracts.test.ts tests/checkout.test.ts tests/authorization.test.ts tests/authorizationRed.test.ts tests/operatorUx.test.ts tests/receiptState.test.mjs tests/receipts.test.ts --testTimeout=30000 && node scripts/verify-la-installed-qa.mjs --electron --recovery && node scripts/verify-la-installed-qa.mjs --electron --ordering-ux && node scripts/verify-la-installed-qa.mjs --electron --controls",
     "start": "electron .",
     "postinstall": "node node_modules/electron/install.js && node scripts/rebuild-native.mjs",
     "rebuild:native": "node scripts/rebuild-native.mjs",
